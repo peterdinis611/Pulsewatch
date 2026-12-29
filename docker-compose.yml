@@ -1,0 +1,101 @@
+services:
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: file:/data/pulsewatch.db
+      API_PORT: "3000"
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-dev-service-token}
+      PUBLIC_API_URL: http://localhost:3000
+      WORKER_STALE_MS: "30000"
+    volumes:
+      - sqlite-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    depends_on:
+      notifier:
+        condition: service_started
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      WORKER_PORT: "3001"
+      WORKER_INSTANCE_ID: worker-1
+      WORKER_MAX_CONCURRENT: "4"
+      API_INTERNAL_GRAPHQL_URL: http://api:3000/internal/graphql
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-dev-service-token}
+      SSRF_ALLOWED_CIDRS: ${SSRF_ALLOWED_CIDRS:-127.0.0.0/8,::1/128}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  worker-b:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      WORKER_PORT: "3001"
+      WORKER_INSTANCE_ID: worker-2
+      WORKER_MAX_CONCURRENT: "4"
+      API_INTERNAL_GRAPHQL_URL: http://api:3000/internal/graphql
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-dev-service-token}
+      SSRF_ALLOWED_CIDRS: ${SSRF_ALLOWED_CIDRS:-127.0.0.0/8,::1/128}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  notifier:
+    build:
+      context: .
+      dockerfile: apps/notifier/Dockerfile
+    ports:
+      - "3002:3002"
+    environment:
+      NOTIFIER_PORT: "3002"
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-dev-service-token}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    depends_on:
+      - mailpit
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  sqlite-data:

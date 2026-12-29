@@ -1,0 +1,56 @@
+const CSRF_KEY = "pw_csrf";
+
+function readCookie(name: string): string | null {
+  const prefix = `${name}=`;
+  const match = document.cookie.split("; ").find((part) => part.startsWith(prefix));
+  if (!match) {
+    return null;
+  }
+  return decodeURIComponent(match.slice(prefix.length));
+}
+
+export function getCsrfToken(): string | null {
+  return readCookie("pw_csrf") ?? localStorage.getItem(CSRF_KEY);
+}
+
+export function setCsrfToken(token: string | null): void {
+  if (!token) {
+    localStorage.removeItem(CSRF_KEY);
+    return;
+  }
+  localStorage.setItem(CSRF_KEY, token);
+}
+
+export class ApiError extends Error {
+  readonly code: string;
+
+  constructor(message: string, code: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export async function gql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  const csrf = getCsrfToken();
+  if (csrf) {
+    headers["x-csrf-token"] = csrf;
+  }
+  const response = await fetch("/graphql", {
+    method: "POST",
+    credentials: "include",
+    headers,
+    body: JSON.stringify({ query, variables }),
+  });
+  const payload = (await response.json()) as {
+    data?: T;
+    errors?: Array<{ message: string; extensions?: { code?: string } }>;
+  };
+  if (payload.errors?.[0]) {
+    throw new ApiError(payload.errors[0].message, payload.errors[0].extensions?.code ?? "UNKNOWN");
+  }
+  if (!payload.data) {
+    throw new ApiError("Empty GraphQL response", "UNKNOWN");
+  }
+  return payload.data;
+}

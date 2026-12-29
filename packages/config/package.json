@@ -1,0 +1,27 @@
+{
+  "name": "@pulsewatch/config",
+  "version": "0.0.0",
+  "private": true,
+  "exports": {
+    "./eslint": "./eslint.config.mjs",
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.node.json": "./tsconfig.node.json",
+    "./tsconfig.nest.json": "./tsconfig.nest.json",
+    "./tsconfig.react.json": "./tsconfig.react.json",
+    "./jest.preset.cjs": "./jest.preset.cjs"
+  },
+  "scripts": {
+    "generate": "node -e \"process.exit(0)\"",
+    "lint": "eslint .",
+    "typecheck": "node --check eslint.config.mjs && node --check jest.preset.cjs",
+    "test": "node -e \"process.exit(0)\"",
+    "build": "node -e \"process.exit(0)\""
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.79.0"
+  }
+}

@@ -1,0 +1,100 @@
+---
+title: GraphQL
+description: "Verejné API dashboardu, interné API, heartbeat a konkrétne query z dema."
+---
+
+Dashboard komunikuje s `api` cez GraphQL. Kontrakty sú v `packages/graphql`. Prehliadač volá `POST /graphql` a subscription na `WS /graphql`.
+
+## Plochy
+
+- `api.public` — web: monitory, incidenty, e-maily, workspace, auth, tím, audit
+- `api.internal` — worker, `POST /internal/graphql`
+- `notifier` — odosielanie e-mailov
+
+## Čítanie monitorov
+
+Po prihlásení vieš vypísať SSL monitor aj so stavom certifikátu:
+
+```graphql
+query {
+  monitors(filter: { type: SSL }) {
+    name
+    type
+    target
+    status
+    sslObservation {
+      fingerprint
+      daysRemaining
+      notAfter
+    }
+  }
+}
+```
+
+Lokálna odpoveď pre demo:
+
+```json
+{
+  "data": {
+    "monitors": [
+      {
+        "name": "TLS certifikát",
+        "type": "SSL",
+        "target": "https://localhost:3000",
+        "status": "UP",
+        "sslObservation": {
+          "daysRemaining": 18
+        }
+      }
+    ]
+  }
+}
+```
+
+Stránkovaný zoznam a hľadanie:
+
+```graphql
+query {
+  monitorsPage(filter: { search: "health", status: UNKNOWN }, page: 1, pageSize: 8) {
+    page { total page pageCount }
+    items { name status target lastLatencyMs intervalSeconds }
+  }
+}
+```
+
+Detail jedného monitora berie `availability`, posledné výsledky a súvisiace e-maily. Incidenty filtruješ podľa stavu:
+
+```graphql
+query {
+  incidents(filter: { status: RESOLVED, search: "timeout" }, page: 1, pageSize: 8) {
+    items { id monitorName cause durationMs startedAt endedAt }
+  }
+}
+```
+
+## Zápis
+
+Mutácia bez platného `x-csrf-token` skončí `FORBIDDEN`. Viewer pri `createMonitor` dostane tiež `FORBIDDEN`.
+
+```bash
+curl -sS -b cookies.txt -H 'content-type: application/json' \
+  -H "x-csrf-token: CSRF_Z_LOGINU" \
+  http://localhost:3000/graphql \
+  -d '{"query":"query { overview { monitorsTotal up down unknown openIncidents failedEmails } }"}'
+```
+
+## Živé stavy
+
+Subscription posiela udalosti o monitoroch, incidentoch a workeroch. Heartbeat ostáva HTTP, aby ho vedeli volať aj cudzie aplikácie.
+
+```graphql
+subscription {
+  incidentChanged {
+    incident { id monitorId status cause }
+  }
+}
+```
+
+## Schéma
+
+Zmeny verejnej schémy majú ostať spätne kompatibilné. Nové polia a query sa pridávajú, existujúce sa nemenia potichu.

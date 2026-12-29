@@ -1,0 +1,34 @@
+{
+  "name": "@pulsewatch/db",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "scripts": {
+    "generate": "prisma generate",
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --config jest.config.cjs",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@prisma/adapter-better-sqlite3": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "better-sqlite3": "13.2.0",
+    "dotenv": "18.0.10",
+    "prisma": "7.10.1"
+  },
+  "devDependencies": {
+    "@pulsewatch/config": "workspace:*",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/jest": "30.0.0",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "jest": "30.5.2",
+    "ts-jest": "29.4.16",
+    "typescript": "5.9.3"
+  }
+}

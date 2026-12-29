@@ -1,0 +1,66 @@
+---
+title: E-maily
+description: "Fronta notifikácií, pokusy o odoslanie, stavy doručenia a payloady z dema."
+---
+
+Pri DOWN, obnove, pripomienke, blízkej expirácii SSL alebo teste sa do fronty zaradí notifikácia.
+
+## Stavy fronty
+
+- `PENDING` — čaká na spracovanie
+- `PROCESSING` — notifier práve odosiela
+- `SENT` — aspoň jedno doručenie prešlo
+- `FAILED` — pokus zlyhal, ostávajú ďalšie
+- `DEAD` — vyčerpané pokusy
+
+Predvolený strop je 8 pokusov. Demo záznam `FAILED` má 3/8 a ďalší pokus ostáva vo fronte.
+
+## Čo je v deme
+
+| Typ | Stav | Čo uvidíš |
+| --- | --- | --- |
+| DOWN | SENT | príjemca `tina.r@example.net`, provider `seed-smtp-1` |
+| RECOVERY | SENT | obnova toho istého incidentu |
+| REMINDER | PENDING | 0/8 pokusov, doručenie ešte čaká |
+| TEST | FAILED | `SMTP 451 mailbox unavailable` |
+
+## Payload
+
+Odoslaný DOWN e-mail nesie názov monitora a príčinu incidentu:
+
+```json
+{
+  "monitorName": "API health check",
+  "cause": "HTTP timeout after 10000 ms"
+}
+```
+
+Zlyhaný testovací e-mail:
+
+```json
+{
+  "monitorName": "API health check",
+  "recipients": ["tina.r@example.net"]
+}
+```
+
+Kľúč idempotencie testu má tvar `test:<monitorId>:<čas>`. Seedovaný DOWN kľúč je `seed-down-<incidentId>`. Rovnaký kľúč sa druhýkrát neodošle ako nová správa; doručenie môže skončiť ako `DUPLICATE`.
+
+## Test z dashboardu
+
+Admin pošle test z detailu monitora. GraphQL vráti, že správa išla do fronty:
+
+```graphql
+mutation {
+  sendTestEmail(monitorId: "ID_MONITORA") {
+    accepted
+    idempotencyKey
+  }
+}
+```
+
+`accepted: true` znamená zaradenie do outboxu. Či SMTP správu prijalo, uvidíš až v detaile e-mailu pri stave `SENT` alebo `FAILED`.
+
+## Detail
+
+V detaile e-mailu vidíš príjemcov, čas odoslania, chybu providera, idempotency kľúč a payload.

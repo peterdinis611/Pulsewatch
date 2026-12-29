@@ -1,0 +1,44 @@
+---
+title: Úvod
+description: "Ako Pulsewatch sleduje dostupnosť jedného tímu, s ukážkami z lokálneho dema."
+---
+
+Pulsewatch je nástroj na monitorovanie dostupnosti pre **jeden tím**. Dashboard ukazuje stavy, výpadky, workery a odoslané e-maily.
+
+Lokálne demo už obsahuje firmu **Severka Studio** alebo **Pulsewatch tím**, podľa toho, ktorý účet použiješ. Admin je `tina.r@example.net`.
+
+## Čo sleduješ
+
+- HTTP, TCP, ping, SSL a heartbeat monitory
+- Incidenty od prvého DOWN po obnovu
+- Frontu e-mailov: čaká, odoslané, zlyhané
+
+## Ukážka z dema
+
+Monitor **API health check** meria `http://localhost:3000/health`. Tá adresa dnes vráti:
+
+```json
+{"status":"ok"}
+```
+
+Monitor **TLS certifikát** sleduje `https://localhost:3000` a v detaile ukazuje 18 dní do expirácie.
+
+Výpadok, ktorý v deme už prebehol, má príčinu `HTTP timeout after 10000 ms` a trvanie 3600 s.
+
+## Prvý prechod
+
+1. Prihlás sa ako admin.
+2. Otvor **Monitory** a filter `UP` — ostane TLS certifikát.
+3. Otvor **Výpadky** a detail incidentu s timeoutom.
+4. Otvor **E-maily** a filter `FAILED` — uvidíš `SMTP 451 mailbox unavailable`.
+
+Celé volania s telom požiadavky sú na stránke [Príklady](/docs/priklady).
+
+## Ďalej
+
+- [Monitory](/docs/monitory) — typy, intervaly a heartbeat
+- [Stavy](/docs/stavy) — UP, DOWN, PAUSED, UNKNOWN
+- [E-maily](/docs/emaily) — doručenie a opakovanie
+- [Prístup](/docs/pristup) — prihlásenie, role a onboarding
+- [GraphQL](/docs/graphql) — verejné API pre dashboard
+- [Príklady](/docs/priklady) — curl a GraphQL z lokálneho dema

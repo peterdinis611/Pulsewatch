@@ -1,0 +1,94 @@
+---
+title: Monitory
+description: "Typy kontrol, intervaly, prahy, heartbeat a konkrétne nastavenia z dema."
+---
+
+Každý monitor má cieľ, interval, timeout a prahy, kedy sa má prepnúť do DOWN alebo späť do UP. Predvolene je interval 60 s, timeout 10000 ms, DOWN po 3 chybách a UP po 2 úspechoch.
+
+## Typy
+
+| Typ | Čo kontroluje | Príklad cieľa v deme |
+| --- | --- | --- |
+| HTTP | URL, metódu, očakávaný status a voliteľný text v odpovedi | `http://localhost:3000/health` |
+| TCP | Host a port | `127.0.0.1:1` |
+| PING | Dostupnosť hostiteľa | `127.0.0.1` |
+| SSL | Platnosť certifikátu a dni do expirácie | `https://localhost:3000` |
+| HEARTBEAT | Či externá aplikácia poslala signál na unikátnu URL | URL bez vlastného cieľa |
+
+## HTTP monitor
+
+**API health check** čaká na status 200 z `/health`. Keď chceš ešte overiť telo odpovede, nastav hľadaný text `ok`.
+
+```graphql
+mutation {
+  createMonitor(input: {
+    name: "API health check"
+    type: HTTP
+    target: "http://localhost:3000/health"
+    httpMethod: GET
+    expectedStatus: 200
+    searchText: "ok"
+    intervalSeconds: 60
+    timeoutMs: 10000
+    failuresToDown: 3
+    successesToUp: 2
+    recipients: ["tina.r@example.net"]
+  }) {
+    id
+    name
+    status
+    nextCheckAt
+  }
+}
+```
+
+Citlivú hlavičku, napríklad `Authorization`, ulož s `sensitive: true`. Dashboard potom ukáže len názov, hodnotu nevráti.
+
+```graphql
+headers: [{ name: "Authorization", value: "Bearer local-token", sensitive: true }]
+```
+
+## TCP a SSL
+
+**SQLite TCP** má cieľ `127.0.0.1:1`. Port 1 na lokálnom stroji typicky nepočúva, takže kontrola skončí chybou spojenia.
+
+**TLS certifikát** má cieľ `https://localhost:3000`. V detaile je odtlačok, dátum platnosti a zostávajúce dni. E-mail `SSL_EXPIRING` ide 14 dní pred koncom platnosti. Demo certifikát má teraz 18 dní, takže výstraha ešte neodišla.
+
+## Heartbeat
+
+Heartbeat nepoužíva GraphQL na samotný signál. Po vytvorení monitora vráti API `heartbeatUrl`:
+
+```graphql
+mutation {
+  createMonitor(input: {
+    name: "Nočný import"
+    type: HEARTBEAT
+    intervalSeconds: 300
+    recipients: ["tina.r@example.net"]
+  }) {
+    id
+    heartbeatUrl
+    status
+  }
+}
+```
+
+URL má tvar `http://localhost:3000/heartbeat/<token>`. Cron alebo interná služba na ňu pošle `POST`. Ak signál nepríde v okne intervalu, monitor spadne. Token patrí do tajomstiev, nie do verejného logu.
+
+## Úpravy
+
+Admin vytvára, upravuje, pozastavuje a maže monitory. Viewer číta stavy a históriu.
+
+Pozastavenie:
+
+```graphql
+mutation {
+  pauseMonitor(id: "ID_MONITORA") {
+    id
+    status
+    pausedAt
+  }
+}
+```
+
+Po `pauseMonitor` je stav `PAUSED`. Kontroly stoja a nový incident sa neotvorí. `resumeMonitor` vráti meranie.

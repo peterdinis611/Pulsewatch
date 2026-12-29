@@ -1,0 +1,74 @@
+import { Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
+import { GraphQLModule } from "@nestjs/graphql";
+import { ApolloDriver, type ApolloDriverConfig } from "@nestjs/apollo";
+import { schemaPath } from "@pulsewatch/graphql";
+import cookieParser from "cookie-parser";
+import type { Request, Response } from "express";
+import { resolveSession, type GqlContext } from "./auth";
+import { HealthController } from "./health.controller";
+import { MonitorFieldsResolver } from "./monitor.fields";
+import { NotificationFieldsResolver } from "./notification.fields";
+import { MonitorsService } from "./monitors.service";
+import { PrismaModule } from "./prisma.module";
+import { PrismaService } from "./prisma.service";
+import { PublicResolvers, publicScalarResolvers } from "./public.resolvers";
+import { PubSub } from "./pubsub";
+import { RuntimeService } from "./runtime.service";
+import { SchedulerService } from "./scheduler.service";
+import { WorkerFieldsResolver } from "./worker.fields";
+
+interface GraphqlHttpContext {
+  req?: Request;
+  res?: Response;
+  extra?: { request?: Request };
+}
+
+@Module({
+  imports: [
+    PrismaModule,
+    GraphQLModule.forRootAsync<ApolloDriverConfig>({
+      driver: ApolloDriver,
+      imports: [PrismaModule],
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => ({
+        path: "/graphql",
+        typePaths: [schemaPath("api.public")],
+        resolvers: publicScalarResolvers,
+        introspection: process.env["NODE_ENV"] !== "production",
+        playground: false,
+        includeStacktraceInErrorResponses: false,
+        subscriptions: {
+          "graphql-ws": true,
+        },
+        context: async (ctx: GraphqlHttpContext): Promise<GqlContext> => {
+          const req = ctx.req ?? ctx.extra?.request;
+          const res = ctx.res ?? (req as (Request & { res?: Response }) | undefined)?.res;
+          const session = req ? await resolveSession(prisma, req) : null;
+          return {
+            req: req as Request,
+            res: res as Response,
+            user: session?.user ?? null,
+            csrfSecret: session?.csrfSecret ?? null,
+            sessionId: session?.sessionId ?? null,
+          };
+        },
+      }),
+    }),
+  ],
+  controllers: [HealthController],
+  providers: [
+    PubSub,
+    MonitorsService,
+    SchedulerService,
+    RuntimeService,
+    PublicResolvers,
+    MonitorFieldsResolver,
+    NotificationFieldsResolver,
+    WorkerFieldsResolver,
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(cookieParser()).forRoutes("*");
+  }
+}

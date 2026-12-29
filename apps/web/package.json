@@ -1,0 +1,49 @@
+{
+  "name": "@pulsewatch/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node -e \"process.exit(0)\"",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --config jest.config.cjs"
+  },
+  "dependencies": {
+    "@pulsewatch/shared": "workspace:*",
+    "@stylexjs/stylex": "0.19.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "5.109.0",
+    "@types/mdx": "^2.0.14",
+    "fumadocs-core": "^17.0.7",
+    "fumadocs-mdx": "^16.1.7",
+    "fumadocs-ui": "^17.0.7",
+    "fuse.js": "^7.5.0",
+    "graphql": "17.1.0",
+    "graphql-ws": "6.5.0",
+    "motion": "15.0.3",
+    "pulsoicon-react": "^7.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8",
+    "sileo": "^0.1.6",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@pulsewatch/config": "workspace:*",
+    "@stylexjs/unplugin": "0.19.2",
+    "@types/jest": "30.0.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "eslint": "10.17.0",
+    "jest": "30.5.2",
+    "ts-jest": "29.4.16",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

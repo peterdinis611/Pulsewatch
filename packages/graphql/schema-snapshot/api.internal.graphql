@@ -1,0 +1,110 @@
+# Pulsewatch internal GraphQL API (worker → api)
+# Transport: POST /internal/graphql
+# Auth: x-service-token (optional mTLS at the proxy)
+# Every call: x-correlation-id, client deadline, retry with exponential backoff
+
+scalar DateTime
+
+enum MonitorType {
+  HTTP
+  TCP
+  PING
+  SSL
+  HEARTBEAT
+}
+
+enum HttpMethod {
+  GET
+  HEAD
+  POST
+  PUT
+  PATCH
+  DELETE
+}
+
+enum ReportDisposition {
+  APPLIED
+  DUPLICATE
+  STALE
+  PAUSED
+  LEASE_MISMATCH
+}
+
+type Health {
+  status: String!
+}
+
+type MonitorHeaderSecret {
+  name: String!
+  value: String!
+}
+
+type LeasedJob {
+  checkId: ID!
+  monitorId: ID!
+  sequence: Int!
+  type: MonitorType!
+  target: String!
+  timeoutMs: Int!
+  httpMethod: HttpMethod
+  headers: [MonitorHeaderSecret!]!
+  expectedStatus: Int
+  searchText: String
+  leaseUntil: DateTime!
+  scheduledAt: DateTime!
+}
+
+type LeaseJobsPayload {
+  jobs: [LeasedJob!]!
+  leaseTtlMs: Int!
+}
+
+type ReportCheckResultPayload {
+  disposition: ReportDisposition!
+  monitorStatus: String!
+}
+
+type WorkerHeartbeatPayload {
+  accepted: Boolean!
+  serverTime: DateTime!
+}
+
+input LeaseJobsInput {
+  workerInstanceId: String!
+  capacity: Int!
+}
+
+input ReportCheckResultInput {
+  checkId: ID!
+  workerInstanceId: String!
+  success: Boolean!
+  latencyMs: Int
+  statusCode: Int
+  errorCode: String
+  errorMessage: String
+  sslDaysRemaining: Int
+  sslFingerprint: String
+  sslNotAfter: DateTime
+  checkedAt: DateTime!
+}
+
+input WorkerHeartbeatInput {
+  workerInstanceId: String!
+  hostname: String!
+  version: String!
+  maxConcurrent: Int!
+  inFlight: Int!
+}
+
+type Query {
+  health: Health!
+}
+
+type Mutation {
+  """Worker leases due checks with a time-bounded lock. Capacity is the number of free slots."""
+  leaseJobs(input: LeaseJobsInput!): LeaseJobsPayload!
+  """Idempotent by checkId. Late or duplicate results must not corrupt monitor state."""
+  reportCheckResult(input: ReportCheckResultInput!): ReportCheckResultPayload!
+  """Worker liveness and capacity."""
+  workerHeartbeat(input: WorkerHeartbeatInput!): WorkerHeartbeatPayload!
+}

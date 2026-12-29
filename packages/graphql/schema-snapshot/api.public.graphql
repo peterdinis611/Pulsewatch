@@ -1,0 +1,437 @@
+# Pulsewatch public GraphQL API (web → api)
+# Transport: POST /graphql, subscriptions on WS /graphql (graphql-ws)
+# Auth: session cookie + x-csrf-token, or Authorization Bearer
+
+scalar DateTime
+scalar JSON
+
+enum UserRole {
+  ADMIN
+  VIEWER
+}
+
+enum MonitorType {
+  HTTP
+  TCP
+  PING
+  SSL
+  HEARTBEAT
+}
+
+enum MonitorStatus {
+  UP
+  DOWN
+  PAUSED
+  UNKNOWN
+}
+
+enum HttpMethod {
+  GET
+  HEAD
+  POST
+  PUT
+  PATCH
+  DELETE
+}
+
+enum IncidentStatus {
+  OPEN
+  RESOLVED
+}
+
+enum AvailabilityWindow {
+  HOURS_24
+  DAYS_7
+  DAYS_30
+}
+
+enum NotificationType {
+  DOWN
+  RECOVERY
+  REMINDER
+  SSL_EXPIRING
+  TEST
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  DEAD
+}
+
+enum DeliveryStatus {
+  SENT
+  FAILED
+  DUPLICATE
+}
+
+type User {
+  id: ID!
+  email: String!
+  displayName: String
+  role: UserRole!
+  onboardingCompleted: Boolean!
+  lastLoginAt: DateTime
+  createdAt: DateTime!
+}
+
+type SessionInfo {
+  id: ID!
+  createdAt: DateTime!
+  expiresAt: DateTime!
+  lastSeenAt: DateTime
+  userAgent: String
+  ip: String
+  current: Boolean!
+}
+
+type Workspace {
+  companyName: String!
+}
+
+type AuthPayload {
+  user: User!
+  csrfToken: String!
+}
+
+type MonitorHeader {
+  name: String!
+  sensitive: Boolean!
+  """Plaintext only for non-sensitive headers. Sensitive values are never returned."""
+  value: String
+}
+
+type MonitorRecipient {
+  email: String!
+}
+
+type CheckResult {
+  id: ID!
+  checkId: ID!
+  success: Boolean!
+  latencyMs: Int
+  statusCode: Int
+  errorCode: String
+  errorMessage: String
+  sslDaysRemaining: Int
+  checkedAt: DateTime!
+  applied: Boolean!
+}
+
+type SslObservation {
+  fingerprint: String!
+  notAfter: DateTime!
+  daysRemaining: Int!
+  observedAt: DateTime!
+}
+
+type LatencyPoint {
+  checkedAt: DateTime!
+  latencyMs: Int
+  success: Boolean!
+}
+
+type Availability {
+  window: AvailabilityWindow!
+  ratio: Float!
+  checksTotal: Int!
+  checksFailed: Int!
+}
+
+type Incident {
+  id: ID!
+  monitorId: ID!
+  status: IncidentStatus!
+  cause: String!
+  startedAt: DateTime!
+  endedAt: DateTime
+  durationMs: Int
+}
+
+type Monitor {
+  id: ID!
+  name: String!
+  type: MonitorType!
+  target: String!
+  status: MonitorStatus!
+  intervalSeconds: Int!
+  timeoutMs: Int!
+  httpMethod: HttpMethod
+  expectedStatus: Int
+  searchText: String
+  failuresToDown: Int!
+  successesToUp: Int!
+  reminderIntervalSeconds: Int
+  headers: [MonitorHeader!]!
+  recipients: [MonitorRecipient!]!
+  heartbeatUrl: String
+  lastCheckedAt: DateTime
+  lastLatencyMs: Int
+  lastHeartbeatAt: DateTime
+  nextCheckAt: DateTime!
+  consecutiveFailures: Int!
+  consecutiveSuccesses: Int!
+  appliedSequence: Int!
+  pausedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  openIncident: Incident
+  sslObservation: SslObservation
+  availability(window: AvailabilityWindow!): Availability!
+  latencySeries(window: AvailabilityWindow!): [LatencyPoint!]!
+  incidents(limit: Int = 50): [Incident!]!
+  recentResults(limit: Int = 50): [CheckResult!]!
+  notifications(limit: Int = 10): [Notification!]!
+}
+
+type PageInfo {
+  total: Int!
+  page: Int!
+  pageSize: Int!
+  pageCount: Int!
+}
+
+type MonitorConnection {
+  items: [Monitor!]!
+  page: PageInfo!
+}
+
+type IncidentRecord {
+  id: ID!
+  monitorId: ID!
+  monitorName: String!
+  status: IncidentStatus!
+  cause: String!
+  startedAt: DateTime!
+  endedAt: DateTime
+  durationMs: Int
+}
+
+type IncidentConnection {
+  items: [IncidentRecord!]!
+  page: PageInfo!
+}
+
+type NotificationDelivery {
+  id: ID!
+  recipient: String!
+  status: DeliveryStatus!
+  providerId: String
+  errorMessage: String
+  sentAt: DateTime!
+}
+
+type Notification {
+  id: ID!
+  idempotencyKey: String!
+  type: NotificationType!
+  status: OutboxStatus!
+  attemptCount: Int!
+  maxAttempts: Int!
+  nextAttemptAt: DateTime!
+  lastError: String
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  monitorId: ID
+  monitorName: String
+  incidentId: ID
+  payloadJson: String!
+  deliveries: [NotificationDelivery!]!
+}
+
+type NotificationConnection {
+  items: [Notification!]!
+  page: PageInfo!
+}
+
+type Overview {
+  monitorsTotal: Int!
+  up: Int!
+  down: Int!
+  paused: Int!
+  unknown: Int!
+  openIncidents: Int!
+  pendingEmails: Int!
+  failedEmails: Int!
+  sentEmails: Int!
+  liveWorkers: Int!
+}
+
+type Worker {
+  id: ID!
+  instanceId: String!
+  hostname: String!
+  version: String!
+  maxConcurrent: Int!
+  inFlight: Int!
+  lastHeartbeatAt: DateTime!
+  alive: Boolean!
+  createdAt: DateTime!
+  recentResults(limit: Int = 12): [WorkerCheck!]!
+}
+
+type WorkerCheck {
+  id: ID!
+  checkId: ID!
+  monitorId: ID!
+  monitorName: String!
+  success: Boolean!
+  latencyMs: Int
+  errorMessage: String
+  checkedAt: DateTime!
+  applied: Boolean!
+}
+
+input MonitorListFilter {
+  status: MonitorStatus
+  type: MonitorType
+  search: String
+}
+
+input IncidentListFilter {
+  status: IncidentStatus
+  monitorId: ID
+  search: String
+}
+
+input NotificationListFilter {
+  status: OutboxStatus
+  type: NotificationType
+  search: String
+  monitorId: ID
+}
+
+input MonitorHeaderInput {
+  name: String!
+  value: String!
+  sensitive: Boolean = false
+}
+
+input CreateMonitorInput {
+  name: String!
+  type: MonitorType!
+  target: String
+  intervalSeconds: Int = 60
+  timeoutMs: Int = 10000
+  httpMethod: HttpMethod = GET
+  headers: [MonitorHeaderInput!]
+  expectedStatus: Int
+  searchText: String
+  recipients: [String!]!
+  failuresToDown: Int = 3
+  successesToUp: Int = 2
+  reminderIntervalSeconds: Int
+}
+
+input UpdateMonitorInput {
+  name: String
+  target: String
+  intervalSeconds: Int
+  timeoutMs: Int
+  httpMethod: HttpMethod
+  headers: [MonitorHeaderInput!]
+  expectedStatus: Int
+  searchText: String
+  recipients: [String!]
+  failuresToDown: Int
+  successesToUp: Int
+  reminderIntervalSeconds: Int
+}
+
+type SendTestEmailPayload {
+  accepted: Boolean!
+  idempotencyKey: String!
+}
+
+type MonitorStatusEvent {
+  monitorId: ID!
+  status: MonitorStatus!
+  lastCheckedAt: DateTime
+  lastLatencyMs: Int
+  openIncidentId: ID
+}
+
+type IncidentEvent {
+  incident: Incident!
+}
+
+type TeamMember {
+  id: ID!
+  email: String!
+  displayName: String
+  role: UserRole!
+  onboardingCompleted: Boolean!
+  createdAt: DateTime!
+}
+
+type AuditLogEntry {
+  id: ID!
+  action: String!
+  entity: String!
+  entityId: String
+  actorEmail: String
+  actorRole: UserRole
+  summary: String!
+  metadataJson: String
+  createdAt: DateTime!
+}
+
+input AuditLogFilter {
+  action: String
+  entity: String
+  search: String
+}
+
+type AuditLogConnection {
+  items: [AuditLogEntry!]!
+  page: PageInfo!
+}
+
+type Query {
+  me: User
+  registrationOpen: Boolean!
+  mySessions: [SessionInfo!]!
+  myActivity(limit: Int = 8): [AuditLogEntry!]!
+  workspace: Workspace!
+  overview: Overview!
+  monitors(filter: MonitorListFilter): [Monitor!]!
+  monitorsPage(filter: MonitorListFilter, page: Int = 1, pageSize: Int = 8): MonitorConnection!
+  monitor(id: ID!): Monitor
+  incidents(filter: IncidentListFilter, page: Int = 1, pageSize: Int = 10): IncidentConnection!
+  incident(id: ID!): IncidentRecord
+  notifications(filter: NotificationListFilter, page: Int = 1, pageSize: Int = 10): NotificationConnection!
+  notification(id: ID!): Notification
+  workers: [Worker!]!
+  worker(id: ID!): Worker
+  teamMembers: [TeamMember!]!
+  auditLogs(filter: AuditLogFilter, page: Int = 1, pageSize: Int = 12): AuditLogConnection!
+}
+
+type Mutation {
+  login(email: String!, password: String!): AuthPayload!
+  register(email: String!, password: String!): AuthPayload!
+  logout: Boolean!
+  completeOnboarding(companyName: String!): User!
+  createMonitor(input: CreateMonitorInput!): Monitor!
+  updateMonitor(id: ID!, input: UpdateMonitorInput!): Monitor!
+  pauseMonitor(id: ID!): Monitor!
+  resumeMonitor(id: ID!): Monitor!
+  deleteMonitor(id: ID!): Boolean!
+  sendTestEmail(monitorId: ID!): SendTestEmailPayload!
+  addTeamMember(email: String!, password: String!, role: UserRole!): TeamMember!
+  updateTeamMemberRole(id: ID!, role: UserRole!): TeamMember!
+  removeTeamMember(id: ID!): Boolean!
+  changePassword(currentPassword: String!, newPassword: String!): Boolean!
+  updateProfile(displayName: String!): User!
+  revokeSession(id: ID!): Boolean!
+  revokeOtherSessions: Boolean!
+  updateWorkspace(companyName: String!): Workspace!
+}
+
+type Subscription {
+  monitorStatusChanged: MonitorStatusEvent!
+  incidentChanged: IncidentEvent!
+  workerStatusChanged: Worker!
+}

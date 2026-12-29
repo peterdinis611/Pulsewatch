@@ -1,0 +1,59 @@
+---
+title: Stavy a výpadky
+description: "Ako sa počíta UP, DOWN, PAUSED a UNKNOWN a kedy vzniká incident, s číselným príkladom."
+---
+
+## Stavy
+
+- **UNKNOWN** — monitor ešte nemá výsledok prvej kontroly
+- **UP** — posledné kontroly prešli prahom úspechov
+- **DOWN** — zlyhania dosiahli prah
+- **PAUSED** — kontroly sú pozastavené, incident sa neotvára
+
+V deme je **TLS certifikát** v stave `UP`. **API health check**, **Web dashboard** a **SQLite TCP** ostávajú `UNKNOWN`, kým worker nezapíše prvý výsledok kontroly.
+
+## Prahy na príklade
+
+Monitor má `failuresToDown: 3` a `successesToUp: 2`.
+
+| Kontrola | Výsledok | Séria chýb | Séria úspechov | Stav po kontrole |
+| --- | --- | --- | --- | --- |
+| 1 | úspech, 92 ms | 0 | 1 | UNKNOWN |
+| 2 | úspech, 104 ms | 0 | 2 | UP |
+| 3 | timeout 10000 ms | 1 | 0 | UP |
+| 4 | timeout 10000 ms | 2 | 0 | UP |
+| 5 | timeout 10000 ms | 3 | 0 | DOWN |
+
+Jedna chyba monitor nezhodí. Až tretia po sebe otvorí incident.
+
+Obnova ide opačne: po DOWN musia prísť 2 úspechy za sebou. Prvý úspech ešte nechá monitor v DOWN.
+
+## Incident
+
+Pri prechode do DOWN sa otvorí incident. Po návrate do UP sa uzavrie. Dashboard aj stránka Výpadky ukazujú otvorené aj vyriešené záznamy.
+
+Demo incident monitora **API health check**:
+
+| Pole | Hodnota |
+| --- | --- |
+| Stav | RESOLVED |
+| Príčina | HTTP timeout after 10000 ms |
+| Trvanie | 3600 s |
+
+Otvorený incident by mal `endedAt` prázdne a trvanie by dashboard počítal od `startedAt`.
+
+## Živé aktualizácie
+
+Prehliadač počúva GraphQL subscription. Zmena stavu, incident aj doručenie e-mailu sa premietnu bez obnovenia stránky.
+
+```graphql
+subscription {
+  monitorStatusChanged {
+    monitorId
+    status
+    lastCheckedAt
+    lastLatencyMs
+    openIncidentId
+  }
+}
+```

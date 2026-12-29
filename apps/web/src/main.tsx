@@ -1,0 +1,77 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Component, StrictMode, Suspense, type ErrorInfo, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
+import { Toaster } from "sileo";
+import { App } from "./App";
+import { ServerErrorPage } from "./ErrorPages";
+import { RouteFallback } from "./feedback";
+import { ScrollToTop } from "./ScrollToTop";
+import { ThemeProvider, toastFill, useTheme } from "./theme";
+import { RootProvider } from "fumadocs-ui/provider/react-router";
+import "./index.css";
+import "sileo/styles.css";
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  override state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error(error, info.componentStack);
+  }
+
+  override render() {
+    if (this.state.error) {
+      return (
+        <ServerErrorPage message={this.state.error.message} onRetry={() => this.setState({ error: null })} />
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function ThemedToaster() {
+  const { theme } = useTheme();
+  return (
+    <Toaster
+      position="bottom-right"
+      theme={theme}
+      offset={18}
+      options={{ fill: toastFill(theme), roundness: 22, duration: 4200 }}
+    />
+  );
+}
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: 1, refetchOnWindowFocus: false },
+  },
+});
+const root = document.getElementById("root");
+
+if (!root) {
+  throw new Error("Root element #root is missing");
+}
+
+createRoot(root).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <BrowserRouter>
+          <RootProvider theme={{ enabled: false }} search={{ enabled: false }}>
+            <AppErrorBoundary>
+              <Suspense fallback={<RouteFallback />}>
+                <App />
+              </Suspense>
+            </AppErrorBoundary>
+            <ScrollToTop />
+            <ThemedToaster />
+          </RootProvider>
+        </BrowserRouter>
+      </ThemeProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+);

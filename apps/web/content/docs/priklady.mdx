@@ -1,0 +1,73 @@
+---
+title: Príklady
+description: "Celé lokálne postupy: health, prihlásenie, TLS monitor, testovací e-mail a viewer."
+---
+
+Tieto príklady platia pre lokálne API na `http://localhost:3000`. Dashboard na `http://localhost:4173` volá to isté GraphQL cez proxy.
+
+## 1. Overiť, že API žije
+
+```bash
+curl -sS http://localhost:3000/health
+curl -sS http://localhost:3000/ready
+```
+
+```json
+{"status":"ok"}
+{"status":"ready"}
+```
+
+`/health` hovorí, že proces beží. `/ready` overí aj databázu.
+
+## 2. Prihlásiť admina a načítať prehľad
+
+```bash
+curl -sS -c cookies.txt -H 'content-type: application/json' \
+  http://localhost:3000/graphql \
+  -d '{"query":"mutation { login(email: \"tina.r@example.net\", password: \"PulsewatchAdmin1!\") { csrfToken user { email role } } }"}'
+```
+
+Z odpovede si odlož `csrfToken`. Ďalšie čítanie už ide s cookies:
+
+```bash
+curl -sS -b cookies.txt -H 'content-type: application/json' \
+  http://localhost:3000/graphql \
+  -d '{"query":"query { overview { monitorsTotal up down paused unknown openIncidents pendingEmails failedEmails } workspace { companyName } }"}'
+```
+
+## 3. Nájsť TLS certifikát v dashboarde
+
+Na stránke Monitory nastav filter typu `SSL`, alebo stav `UP`. Ostane **TLS certifikát**. Detail ukáže cieľ `https://localhost:3000`, odtlačok a zostávajúce dni.
+
+Rovnaké dáta cez GraphQL sú v ukážke na stránke [GraphQL](/docs/graphql).
+
+## 4. Prejsť výpadok a zlyhaný e-mail
+
+1. Otvor **Výpadky**.
+2. Nájdi príčinu `HTTP timeout after 10000 ms`.
+3. V detaile je väzba na **API health check** a trvanie 3600 s.
+4. Otvor **E-maily**, filter stavu `FAILED`.
+5. Detail ukáže `SMTP 451 mailbox unavailable` a 3 z 8 pokusov.
+
+## 5. Poslať testovací e-mail
+
+Admin v detaile monitora použije test. Cez API najprv potrebuješ ID monitora, potom mutáciu s CSRF:
+
+```graphql
+mutation {
+  sendTestEmail(monitorId: "ID_MONITORA") {
+    accepted
+    idempotencyKey
+  }
+}
+```
+
+Nový riadok sa objaví v e-mailoch ako `TEST`. Kým notifier neodošle, stav ostane `PENDING` a pokusy `0/8`.
+
+## 6. Overiť, že viewer nesmie meniť monitory ani tím
+
+Prihlás `zoe.m@example.net` a skús `createMonitor` alebo `addTeamMember`. API vráti `FORBIDDEN`. Čítanie `monitorsPage`, `teamMembers` a `auditLogs` viewerovi ostane dostupné.
+
+## 7. Heartbeat monitor pre cron
+
+Admin vytvorí monitor typu `HEARTBEAT` bez cieľa. Z detailu alebo z mutácie si zoberie `heartbeatUrl` a cron na ňu bude posielať `POST` aspoň raz za interval. Keď cron zastane, monitor má spadnúť rovnako ako HTTP cieľ po prahu chýb.

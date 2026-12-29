@@ -1,0 +1,54 @@
+# Pulsewatch notifier GraphQL API (api → notifier)
+# Transport: POST /graphql
+# Auth: x-service-token (optional mTLS at the proxy)
+# Every call: x-correlation-id, client deadline, retry with exponential backoff
+
+scalar DateTime
+scalar JSON
+
+enum NotificationType {
+  DOWN
+  RECOVERY
+  REMINDER
+  SSL_EXPIRING
+  TEST
+}
+
+enum NotificationSendStatus {
+  SENT
+  DUPLICATE
+  FAILED
+}
+
+type Health {
+  status: String!
+}
+
+type SendNotificationPayload {
+  status: NotificationSendStatus!
+  idempotencyKey: String!
+  providerIds: [String!]!
+}
+
+input SendNotificationInput {
+  idempotencyKey: String!
+  type: NotificationType!
+  recipients: [String!]!
+  payload: JSON!
+}
+
+input SendTestEmailInput {
+  idempotencyKey: String!
+  recipients: [String!]!
+  monitorName: String!
+}
+
+type Query {
+  health: Health!
+}
+
+type Mutation {
+  """Idempotent by idempotencyKey. A duplicate returns DUPLICATE and does not send again."""
+  sendNotification(input: SendNotificationInput!): SendNotificationPayload!
+  sendTestEmail(input: SendTestEmailInput!): SendNotificationPayload!
+}

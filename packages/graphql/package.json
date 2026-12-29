@@ -1,0 +1,40 @@
+{
+  "name": "@pulsewatch/graphql",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema/*": "./schema/*"
+  },
+  "scripts": {
+    "generate": "graphql-codegen --config codegen.ts && node ./scripts/check-breaking.mjs",
+    "snapshot": "node ./scripts/snapshot-schemas.mjs",
+    "inspector": "node ./scripts/check-breaking.mjs",
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --config jest.config.cjs"
+  },
+  "dependencies": {
+    "graphql": "17.1.0"
+  },
+  "devDependencies": {
+    "@graphql-codegen/cli": "8.0.0",
+    "@graphql-codegen/typescript": "7.0.2",
+    "@graphql-inspector/cli": "8.0.1",
+    "@graphql-inspector/core": "9.1.0",
+    "@pulsewatch/config": "workspace:*",
+    "@types/jest": "30.0.0",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "jest": "30.5.2",
+    "ts-jest": "29.4.16",
+    "typescript": "5.9.3"
+  }
+}

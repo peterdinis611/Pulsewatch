@@ -1,0 +1,73 @@
+---
+title: Prístup
+description: "Relácia, role, zatvorená registrácia, onboarding, tím a prihlásenie do lokálneho dema."
+---
+
+## Relácia
+
+Prihlásenie nastaví `httpOnly` cookie `pw_session`. Mutácie vyžadujú CSRF token z cookie `pw_csrf` v hlavičke `x-csrf-token`.
+
+Lokálne prihlásenie admina:
+
+```bash
+curl -sS -c cookies.txt -H 'content-type: application/json' \
+  http://localhost:3000/graphql \
+  -d '{"query":"mutation { login(email: \"tina.r@example.net\", password: \"PulsewatchAdmin1!\") { csrfToken user { email role onboardingCompleted } } }"}'
+```
+
+Odpoveď:
+
+```json
+{
+  "data": {
+    "login": {
+      "user": {
+        "email": "tina.r@example.net",
+        "role": "ADMIN",
+        "onboardingCompleted": true
+      }
+    }
+  }
+}
+```
+
+`csrfToken` z odpovede pošli pri ďalšej mutácii. Cookie súbor `cookies.txt` nechaj pripojený.
+
+Viewer `zoe.m@example.net` sa prihlási rovnako. `createMonitor` mu API odmietne kódom `FORBIDDEN`.
+
+## Role
+
+- **ADMIN** spravuje monitory, tím a môže poslať testovací e-mail
+- **VIEWER** číta dashboard, incidenty, doručenia, tím aj audit
+
+Ďalších ľudí admin pridá na stránke **Tím**. Podrobnosti sú v [Tím a audit](/docs/tim).
+
+## Nový účet
+
+Verejná registrácia je otvorená len keď v databáze ešte nie je žiadny účet. Potom účet zakladá admin na stránke **Tím**. Heslo musí mať aspoň 10 znakov, písmeno aj číslo. `kratke1` neprejde, `Pulsewatch1!` áno.
+
+Profil ukazuje meno, posledné prihlásenie, aktívne relácie a vlastnú aktivitu. Cudziu reláciu ukončíš mutáciou `revokeSession`.
+
+```graphql
+mutation {
+  register(email: "nova@example.net", password: "Pulsewatch1!") {
+    csrfToken
+    user { email role onboardingCompleted }
+  }
+}
+```
+
+Potom nasleduje onboarding: názov firmy 2 až 80 znakov a aspoň jeden monitor.
+
+```graphql
+mutation {
+  completeOnboarding(companyName: "Severka Studio") {
+    email
+    onboardingCompleted
+  }
+}
+```
+
+Bez monitora onboarding skončí chybou `Pridaj aspoň jeden monitor.`
+
+Demo účty sú už onboardované do workspace **Pulsewatch tím**. Relácia platí 7 dní.

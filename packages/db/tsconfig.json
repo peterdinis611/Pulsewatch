@@ -1,0 +1,9 @@
+{
+  "extends": "@pulsewatch/config/tsconfig.nest.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts", "generated/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}

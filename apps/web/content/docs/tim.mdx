@@ -1,0 +1,54 @@
+---
+title: Tím a audit
+description: "Ako admin pridá ľudí do tímu a kde vidieť, kto zmenu spravil."
+---
+
+Pulsewatch ostáva jeden tím. Admin na stránke **Tím** pridá ďalšieho človeka s e-mailom, heslom a rolou. Nový účet je hneď onboardovaný do firmy, takže po prihlásení ide rovno na dashboard.
+
+## Role
+
+- **ADMIN** spravuje monitory, tím a testovacie e-maily
+- **VIEWER** číta dashboard, tím aj audit, meniť ich nemôže
+
+V tíme musí ostať aspoň jeden admin. Vlastný účet admin z tímu odobrať nemôže.
+
+## Pridať člena
+
+Na `/app/team` vyplň e-mail, heslo aspoň s 10 znakmi, písmenom a číslom, a rolu. Demo viewer je `zoe.m@example.net`.
+
+Cez GraphQL po prihlásení admina:
+
+```graphql
+mutation {
+  addTeamMember(
+    email: "kolega@example.net"
+    password: "PulsewatchTeam1!"
+    role: VIEWER
+  ) {
+    email
+    role
+  }
+}
+```
+
+Viewer pri tej istej mutácii dostane `FORBIDDEN`.
+
+## Audit
+
+Stránka **Audit** (`/app/audit`) ukáže čas, e-mail a akciu. Zapisujú sa prihlásenia, monitory, testovací e-mail, onboarding a zmeny v tíme. Heslá sa do záznamu nedávajú.
+
+```graphql
+query {
+  auditLogs(page: 1, pageSize: 12) {
+    page { total }
+    items {
+      createdAt
+      actorEmail
+      action
+      summary
+    }
+  }
+}
+```
+
+Po pridaní člena sa v audite objaví akcia `team.add` s e-mailom admina, ktorý zmenu spravil.

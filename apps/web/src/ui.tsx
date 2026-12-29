@@ -1,0 +1,243 @@
+import * as stylex from "@stylexjs/stylex";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+
+export const ui = stylex.create({
+  page: {
+    minHeight: "100vh",
+  },
+  card: {
+    backgroundColor: "var(--card)",
+    borderRadius: 24,
+    boxShadow: "var(--shadow)",
+    padding: "1.25rem 1.3rem",
+    color: "var(--ink)",
+  },
+  grid: {
+    display: "grid",
+    gap: "1rem",
+  },
+  muted: {
+    color: "var(--muted)",
+  },
+  h1: {
+    margin: 0,
+    fontFamily: '"Outfit", sans-serif',
+    fontSize: "clamp(2.5rem, 6vw, 4.6rem)",
+    fontWeight: 800,
+    lineHeight: 0.98,
+    letterSpacing: "-0.04em",
+  },
+  h2: {
+    margin: 0,
+    fontFamily: '"Outfit", sans-serif',
+    fontSize: "clamp(1.45rem, 2.4vw, 1.9rem)",
+    letterSpacing: "-0.03em",
+    lineHeight: 1.1,
+    fontWeight: 650,
+  },
+  button: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "0.4rem",
+    borderWidth: 0,
+    borderRadius: 999,
+    padding: "0.72rem 1.15rem",
+    backgroundColor: "#e8752a",
+    color: "white",
+    cursor: "pointer",
+    fontWeight: 650,
+    transition: "transform 100ms ease-out, background-color 120ms ease, box-shadow 160ms ease",
+    ":hover": {
+      boxShadow: "0 10px 24px rgba(232,117,42,0.28)",
+    },
+    ":active": {
+      transform: "scale(0.97)",
+      backgroundColor: "#c9611c",
+    },
+    ":disabled": {
+      opacity: 0.55,
+      cursor: "default",
+    },
+  },
+  buttonGhost: {
+    backgroundColor: "var(--field)",
+    color: "var(--ink)",
+  },
+  buttonDanger: {
+    backgroundColor: "#e23b2f",
+    color: "white",
+  },
+  buttonDark: {
+    backgroundColor: "var(--pill)",
+    color: "var(--pill-ink)",
+  },
+  field: {
+    display: "grid",
+    gap: "0.38rem",
+  },
+  label: {
+    fontSize: "0.9rem",
+    fontWeight: 650,
+  },
+  input: {
+    borderRadius: 16,
+    borderWidth: 0,
+    padding: "0.82rem 0.95rem",
+    backgroundColor: "var(--field)",
+    color: "var(--ink)",
+    outline: "none",
+  },
+  error: {
+    color: "var(--down)",
+    fontSize: "0.92rem",
+  },
+  status: {
+    display: "inline-flex",
+    alignItems: "center",
+    alignSelf: "center",
+    flexShrink: 0,
+    borderRadius: 999,
+    padding: "0.22rem 0.68rem",
+    fontSize: "0.74rem",
+    fontWeight: 700,
+    letterSpacing: "0.04em",
+    height: "fit-content",
+  },
+  overlay: {
+    position: "fixed",
+    inset: 0,
+    backgroundColor: "color-mix(in srgb, var(--ink) 28%, transparent)",
+    display: "grid",
+    placeItems: "center",
+    zIndex: 40,
+    padding: "1.2rem",
+  },
+});
+
+export function Button({
+  tone = "primary",
+  busy = false,
+  children,
+  disabled,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  tone?: "primary" | "ghost" | "danger" | "dark";
+  busy?: boolean;
+}) {
+  return (
+    <button
+      {...props}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      {...stylex.props(
+        ui.button,
+        tone === "ghost" ? ui.buttonGhost : null,
+        tone === "danger" ? ui.buttonDanger : null,
+        tone === "dark" ? ui.buttonDark : null,
+      )}
+    >
+      {busy ? <span className="btn-spinner" aria-hidden="true" /> : null}
+      {children}
+    </button>
+  );
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label {...stylex.props(ui.field)}>
+      <span {...stylex.props(ui.label)}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} {...stylex.props(ui.input)} />;
+}
+
+export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...props} {...stylex.props(ui.input)} />;
+}
+
+export function StatusPill({ status }: { status: string }) {
+  const pill = stylex.props(ui.status);
+  return (
+    <span {...pill} className={[pill.className, "status-pill", `status-${status.toLowerCase()}`].filter(Boolean).join(" ")}>
+      {status}
+    </span>
+  );
+}
+
+export function Gauge({
+  value,
+  max,
+  label,
+  caption,
+}: {
+  value: number;
+  max: number;
+  label: string;
+  caption: string;
+}) {
+  const ratio = max <= 0 ? 0 : Math.min(1, value / max);
+  const angle = Math.PI * (1 - ratio);
+  const x = 110 + Math.cos(angle) * 78;
+  const y = 110 - Math.sin(angle) * 78;
+  return (
+    <div>
+      <div className="kicker">{label}</div>
+      <svg viewBox="0 0 220 140" width="100%" height="150" aria-hidden="true">
+        <path d="M32 110 A78 78 0 0 1 188 110" fill="none" stroke="var(--track)" strokeWidth="14" strokeLinecap="round" />
+        <path
+          d="M32 110 A78 78 0 0 1 188 110"
+          fill="none"
+          stroke="#e8752a"
+          strokeWidth="14"
+          strokeLinecap="round"
+          strokeDasharray={`${ratio * 245} 245`}
+        />
+        <circle cx={x} cy={y} r="7" fill="#e8752a" />
+        <text x="110" y="98" textAnchor="middle" fontSize="34" fontWeight="700" fill="var(--ink)">
+          {value}
+        </text>
+      </svg>
+      <p style={{ margin: 0, color: "var(--muted)", textAlign: "center" }}>{caption}</p>
+    </div>
+  );
+}
+
+export function BarMeter({
+  label,
+  value,
+  max,
+  tone = "dark",
+}: {
+  label: string;
+  value: number;
+  max: number;
+  tone?: "dark" | "accent" | "muted";
+}) {
+  const width = max <= 0 ? 0 : Math.min(100, (value / max) * 100);
+  const color = tone === "accent" ? "#e8752a" : tone === "muted" ? "var(--muted)" : "var(--ink)";
+  return (
+    <div className="bar-row">
+      <span>{label}</span>
+      <div className="bar-track">
+        <div className="bar-fill" style={{ width: `${width}%`, background: color }} />
+      </div>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+export function SegmentMeter({ filled, total }: { filled: number; total: number }) {
+  const count = Math.max(total, 1);
+  return (
+    <div className="segments" aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <i key={index} style={{ background: index < filled ? (index === filled - 1 ? "#e8752a" : "var(--ink)") : "var(--track)" }} />
+      ))}
+    </div>
+  );
+}

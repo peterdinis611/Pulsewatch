@@ -1,0 +1,1517 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  Activity,
+  AlertTriangle,
+  Bell,
+  BookOpen,
+  Clock3,
+  Command,
+  Cpu,
+  Fingerprint,
+  Globe,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Mail,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pause,
+  Radio,
+  ScrollText,
+  Search,
+  Send,
+  Server,
+  Settings,
+  Shield,
+  ShieldCheck,
+  Timer,
+  Users,
+  Wifi,
+  X,
+} from "pulsoicon-react";
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import * as stylex from "@stylexjs/stylex";
+import { gql, setCsrfToken } from "./api";
+import { fuzzySearch } from "./search";
+import { subscribeLiveUpdates, type LiveEvent } from "./live";
+import { errorMessage, notify } from "./toast";
+import { NotFoundPage, ServerErrorPage } from "./ErrorPages";
+import { Sheet } from "./Sheet";
+import { ErrorState, LoadingBlock, MissPulse, RouteFallback, Spinner } from "./feedback";
+import { ProfileChip, profileInitials } from "./Profile";
+import {
+  LOGIN_MUTATION,
+  LOGOUT_MUTATION,
+  ME_QUERY,
+  INCIDENTS_QUERY,
+  MONITORS_QUERY,
+  NOTIFICATIONS_QUERY,
+  OVERVIEW_QUERY,
+  REGISTER_MUTATION,
+  REGISTRATION_QUERY,
+  WORKERS_QUERY,
+  WORKSPACE_QUERY,
+} from "./queries";
+import type { IncidentRecord, Monitor, NotificationItem, OverviewStats, PageInfo, User, WorkerNode, Workspace } from "./types";
+import { ThemeToggle } from "./theme";
+import { Button, Field, StatusPill, TextInput, ui } from "./ui";
+
+const DocsApp = lazy(async () => ({ default: (await import("./DocsApp")).DocsApp }));
+const OnboardingPage = lazy(async () => ({ default: (await import("./OnboardingPage")).OnboardingPage }));
+const MonitorsPage = lazy(async () => ({ default: (await import("./MonitorPages")).MonitorsPage }));
+const MonitorFormPage = lazy(async () => ({ default: (await import("./MonitorPages")).MonitorFormPage }));
+const MonitorDetailPage = lazy(async () => ({ default: (await import("./MonitorPages")).MonitorDetailPage }));
+const IncidentsPage = lazy(async () => ({ default: (await import("./StatusPages")).IncidentsPage }));
+const IncidentDetailPage = lazy(async () => ({ default: (await import("./StatusPages")).IncidentDetailPage }));
+const EmailsPage = lazy(async () => ({ default: (await import("./StatusPages")).EmailsPage }));
+const EmailDetailPage = lazy(async () => ({ default: (await import("./StatusPages")).EmailDetailPage }));
+const TeamPage = lazy(async () => ({ default: (await import("./TeamPages")).TeamPage }));
+const AuditPage = lazy(async () => ({ default: (await import("./TeamPages")).AuditPage }));
+const SettingsPage = lazy(async () => ({ default: (await import("./SettingsPage")).SettingsPage }));
+const WorkersPage = lazy(async () => ({ default: (await import("./WorkerPages")).WorkersPage }));
+const WorkerDetailPage = lazy(async () => ({ default: (await import("./WorkerPages")).WorkerDetailPage }));
+
+function Fade({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 14 }}
+      animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0 }}
+      transition={{ type: "spring", bounce: 0, duration: 0.42, delay }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function useMe() {
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: async () => (await gql<{ me: User | null }>(ME_QUERY)).me,
+  });
+}
+
+function useLiveInvalidation(enabled: boolean) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    return subscribeLiveUpdates((event: LiveEvent) => {
+      void client.invalidateQueries();
+      if (event.kind === "status" && (event.status === "DOWN" || event.status === "UP")) {
+        notify[event.status === "DOWN" ? "error" : "success"](
+          event.status === "DOWN" ? "Monitor spadol" : "Monitor je znova hore",
+        );
+      }
+      if (event.kind === "incident") {
+        notify[event.status === "OPEN" ? "warning" : "success"](
+          event.status === "OPEN" ? "Nový výpadok" : "Výpadok uzavretý",
+          event.cause,
+        );
+      }
+    });
+  }, [client, enabled]);
+}
+
+function useClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/onboarding" element={<OnboardingPage />} />
+      <Route path="/docs" element={<DocsApp />} />
+      <Route path="/docs/*" element={<DocsApp />} />
+      <Route path="/500" element={<ServerErrorPage />} />
+      <Route path="/app" element={<RequireAuth />}>
+        <Route index element={<OverviewPage />} />
+        <Route path="monitors" element={<MonitorsPage />} />
+        <Route path="monitors/new" element={<MonitorFormPage />} />
+        <Route path="monitors/:id" element={<MonitorDetailPage />} />
+        <Route path="monitors/:id/edit" element={<MonitorFormPage />} />
+        <Route path="workers" element={<WorkersPage />} />
+        <Route path="workers/:id" element={<WorkerDetailPage />} />
+        <Route path="incidents" element={<IncidentsPage />} />
+        <Route path="incidents/:id" element={<IncidentDetailPage />} />
+        <Route path="emails" element={<EmailsPage />} />
+        <Route path="emails/:id" element={<EmailDetailPage />} />
+        <Route path="team" element={<TeamPage />} />
+        <Route path="audit" element={<AuditPage />} />
+        <Route path="settings" element={<SettingsRoute />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+}
+
+function BrandLockup({ to, subtitle }: { to: string; subtitle: string }) {
+  return (
+    <Link to={to} className="brand-lockup">
+      <span className="brand-mark">P</span>
+      <span>
+        <strong>Pulsewatch</strong>
+        <span>{subtitle}</span>
+      </span>
+    </Link>
+  );
+}
+
+function LandingPage() {
+  const [landingOpen, setLandingOpen] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 981px)");
+    const sync = () => {
+      if (media.matches) {
+        setLandingOpen(false);
+      }
+    };
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  return (
+    <div className="landing-frame">
+      <div className="landing-wrap">
+        <header className="app-nav landing-head" style={{ paddingInline: 0, background: "transparent" }}>
+          <BrandLockup to="/" subtitle="Jeden tím · živé stavy" />
+          <nav className="landing-nav landing-nav-desktop" aria-label="Landing">
+            <a href="#typy">Typy</a>
+            <a href="#tok">Tok</a>
+            <a href="#stavy">Stavy</a>
+            <a href="#emaily">E-maily</a>
+            <a href="#faq">Otázky</a>
+            <Link to="/docs">Dokumentácia</Link>
+          </nav>
+          <div className="header-actions">
+            <ThemeToggle />
+            <Link to="/register" className="landing-cta">
+              <Button tone="ghost">Nový účet</Button>
+            </Link>
+            <Link to="/login" className="landing-cta">
+              <Button tone="dark">Prihlásiť sa</Button>
+            </Link>
+            <button
+              type="button"
+              className="landing-menu"
+              aria-expanded={landingOpen}
+              aria-controls="landing-sheet"
+              aria-label={landingOpen ? "Zavrieť menu" : "Otvoriť menu"}
+              onClick={() => setLandingOpen((open) => !open)}
+            >
+              {landingOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
+        </header>
+        <Sheet open={landingOpen} onOpenChange={setLandingOpen} title="Menu" id="landing-sheet">
+          <nav className="sheet-menu" aria-label="Mobilné menu">
+            <a href="#typy" onClick={() => setLandingOpen(false)}>
+              Typy
+            </a>
+            <a href="#tok" onClick={() => setLandingOpen(false)}>
+              Tok
+            </a>
+            <a href="#stavy" onClick={() => setLandingOpen(false)}>
+              Stavy
+            </a>
+            <a href="#emaily" onClick={() => setLandingOpen(false)}>
+              E-maily
+            </a>
+            <a href="#faq" onClick={() => setLandingOpen(false)}>
+              Otázky
+            </a>
+            <Link to="/docs" onClick={() => setLandingOpen(false)}>
+              Dokumentácia
+            </Link>
+          </nav>
+          <div className="sheet-actions">
+            <Link to="/register" onClick={() => setLandingOpen(false)}>
+              <Button tone="ghost">Nový účet</Button>
+            </Link>
+            <Link to="/login" onClick={() => setLandingOpen(false)}>
+              <Button>Prihlásiť sa</Button>
+            </Link>
+          </div>
+        </Sheet>
+        <Fade>
+          <div className="landing-hero">
+            <p className="kicker">Dostupnosť pre jeden tím</p>
+            <h1 {...stylex.props(ui.h1)} style={{ margin: "16px auto 0", maxWidth: 760 }}>
+              Keď služba spadne, tím to vie hneď.
+            </h1>
+            <p {...stylex.props(ui.muted)} style={{ maxWidth: 560, margin: "18px auto 0", fontSize: "1.12rem" }}>
+              Sleduj stavy, výpadky aj e-maily na jednom mieste. HTTP, TCP, ping, SSL a heartbeat v jednom dashboarde.
+            </p>
+            <div style={{ display: "flex", gap: 12, marginTop: 28, justifyContent: "center", flexWrap: "wrap" }}>
+              <Link to="/register">
+                <Button>Založiť účet</Button>
+              </Link>
+              <Link to="/login">
+                <Button tone="ghost">Otvoriť dashboard</Button>
+              </Link>
+              <a href="#ako">
+                <Button tone="ghost">Ako to funguje</Button>
+              </a>
+            </div>
+            <div className="float-row">
+              <div className="float-card" style={{ transform: "rotate(-6deg)" }}>
+                <p className="kicker">Odozva</p>
+                <div className="metric">84ms</div>
+              </div>
+              <div className="float-card">
+                <p className="kicker">Dostupnosť</p>
+                <div className="metric">99.9%</div>
+              </div>
+              <div className="float-card" style={{ transform: "rotate(5deg)" }}>
+                <p className="kicker">E-maily</p>
+                <div className="metric">SENT</div>
+              </div>
+            </div>
+          </div>
+        </Fade>
+        <div className="landing-ticker" aria-hidden="true">
+          <div className="landing-ticker-track">
+            {[
+              "API health · UP · 84 ms",
+              "TLS certifikát · 18 dní",
+              "DOWN mail · SENT",
+              "SQLite TCP · timeout",
+              "Worker · heartbeat OK",
+              "SSL · 14 dní pred koncom",
+              "Heartbeat · POST /heartbeat",
+              "API health · UP · 84 ms",
+              "TLS certifikát · 18 dní",
+              "DOWN mail · SENT",
+              "SQLite TCP · timeout",
+              "Worker · heartbeat OK",
+              "SSL · 14 dní pred koncom",
+              "Heartbeat · POST /heartbeat",
+            ].map((item, index) => (
+              <span key={`${item}-${index}`}>{item}</span>
+            ))}
+          </div>
+        </div>
+        <div
+          id="ako"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gap: 16,
+            marginTop: 18,
+          }}
+        >
+          {(
+            [
+              { Icon: Activity, title: "Stavy", copy: "UP, DOWN, PAUSED a UNKNOWN. Filter, stránky a konkrétny detail monitora.", tint: "tint-mint" },
+              { Icon: Bell, title: "E-maily", copy: "Vidíš, či správa odišla, kedy, komu a s akou chybou.", tint: "tint-peach" },
+              { Icon: Shield, title: "Jeden tím", copy: "Admin spravuje monitory. Viewer číta stavy, incidenty a doručenia.", tint: "tint-lavender" },
+            ] as const
+          ).map(({ Icon, title, copy, tint }, index) => (
+            <Fade key={title} delay={0.05 * (index + 1)}>
+              <article className={`landing-feature ${tint}`} data-icon-trigger>
+                <span className="landing-icon">
+                  <Icon size={20} />
+                </span>
+                <h2>{title}</h2>
+                <p>{copy}</p>
+              </article>
+            </Fade>
+          ))}
+        </div>
+        <section className="landing-section" id="typy">
+          <p className="kicker">Typy kontrol</p>
+          <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+            Päť spôsobov, ako overiť cieľ
+          </h2>
+          <div className="landing-types" style={{ marginTop: 18 }}>
+            {(
+              [
+                { title: "HTTP", copy: "Metóda, status, hlavičky a hľadaný text v odpovedi.", Icon: Globe, tone: "sky" },
+                { title: "TCP", copy: "Otvorenie portu a čas spojenia.", Icon: Server, tone: "cyan" },
+                { title: "PING", copy: "Dostupnosť hostiteľa bez aplikačnej vrstvy.", Icon: Wifi, tone: "mint" },
+                { title: "SSL", copy: "Platnosť certifikátu a dni do expirácie.", Icon: ShieldCheck, tone: "lemon" },
+                { title: "HEARTBEAT", copy: "Služba sa sama ozve na unikátnu URL.", Icon: Radio, tone: "lilac" },
+              ] as const
+            ).map(({ title, copy, Icon, tone }) => (
+              <article key={title} className={`type-card ${tone}`} data-icon-trigger>
+                <span className="landing-icon">
+                  <Icon size={18} />
+                </span>
+                <strong>{title}</strong>
+                <p>{copy}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="landing-section" id="tok">
+          <p className="kicker">Ako beží kontrola</p>
+          <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+            Od merania po e-mail
+          </h2>
+          <ol className="flow-rail">
+            {(
+              [
+                { step: "01", title: "Plán", copy: "Monitor má interval, timeout a prahy DOWN/UP.", Icon: Timer },
+                { step: "02", title: "Kontrola", copy: "Worker zmeria cieľ a zapíše výsledok aj odozvu.", Icon: Activity },
+                { step: "03", title: "Stav", copy: "Po opakovaných chybách vznikne výpadok, po úspechoch obnova.", Icon: AlertTriangle },
+                { step: "04", title: "E-mail", copy: "Outbox uloží správu, pokusy, príjemcu a čas odoslania.", Icon: Send },
+              ] as const
+            ).map(({ step, title, copy, Icon }) => (
+              <li key={step} data-icon-trigger>
+                <span className="flow-step">{step}</span>
+                <Icon size={18} />
+                <h3>{title}</h3>
+                <p>{copy}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section className="landing-section" id="stavy">
+          <p className="kicker">Stavy monitora</p>
+          <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+            Štyri farby, ktoré tím číta bez vysvetľovania
+          </h2>
+          <div className="landing-status" style={{ marginTop: 18 }}>
+            {[
+              ["UP", "Cieľ odpovedá v limite. Posledná kontrola je úspešná."],
+              ["DOWN", "Opakované zlyhania. Otvorí sa incident a ide e-mail DOWN."],
+              ["PAUSED", "Admin zastavil kontroly. Stav ostáva viditeľný, meranie stojí."],
+              ["UNKNOWN", "Ešte nebola kontrola, alebo worker prestal posielať výsledky."],
+            ].map(([status, copy]) => (
+              <article key={status} className={`status-card ${(status ?? "").toLowerCase()}`}>
+                <span className="status-dot" />
+                <StatusPill status={status as "UP" | "DOWN" | "PAUSED" | "UNKNOWN"} />
+                <p>{copy}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="landing-section">
+          <div className="landing-split">
+            <article className="ssl-panel" data-icon-trigger>
+              <div>
+                <span className="landing-icon">
+                  <ShieldCheck size={20} />
+                </span>
+                <p className="kicker">SSL</p>
+                <h2>Certifikát hlási 14 dní vopred</h2>
+                <p>
+                  SSL monitor uloží odtlačok, dátum platnosti a zostávajúce dni. Pred expiráciou ide e-mail SSL_EXPIRING,
+                  nie až keď HTTPS spadne.
+                </p>
+                <div className="chip-row">
+                  <span className="chip">
+                    <Fingerprint size={14} /> SHA256 odtlačok
+                  </span>
+                  <span className="chip">Platí do 15. 1.</span>
+                </div>
+              </div>
+              <div className="ssl-meter" aria-hidden="true">
+                <strong>18</strong>
+                <span>dní ostáva</span>
+              </div>
+            </article>
+            <article className="beat-panel" data-icon-trigger>
+              <span className="beat-pulse" />
+              <span className="landing-icon">
+                <Radio size={20} />
+              </span>
+              <p className="kicker">Heartbeat</p>
+              <h2>Služba sa ozve sama</h2>
+              <p>
+                Heartbeat monitor dostane unikátnu URL. Cron, job alebo interná služba pošle POST. Ak sa v intervale
+                neozve, Pulsewatch to berie ako výpadok.
+              </p>
+              <pre>POST /heartbeat/hb_live_8f2c…</pre>
+            </article>
+          </div>
+        </section>
+        <section className="landing-section" id="emaily">
+          <p className="kicker">Čo je v dashboarde</p>
+          <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+            Stav, výpadok aj doručenie na jednej osi
+          </h2>
+          <div className="axis-board">
+            <article className="axis-card mint">
+              <p className="kicker">Monitor</p>
+              <strong>99.9%</strong>
+              <p>Dostupnosť 24 h · ďalšia kontrola o 42 s · 0 sériových chýb</p>
+            </article>
+            <article className="axis-card ink">
+              <p className="kicker">Výpadok</p>
+              <strong>HTTP timeout</strong>
+              <p>OPEN · 18 min · väzba na monitor a e-mail DOWN</p>
+            </article>
+            <article className="axis-card lemon">
+              <p className="kicker">E-mail</p>
+              <strong>SENT</strong>
+              <p>1/8 pokusov · tina.r@example.net · provider seed-smtp-1</p>
+            </article>
+          </div>
+          <div className="landing-faq" style={{ marginTop: 16 }}>
+            <article className="story-card peach" data-icon-trigger>
+              <Mail size={20} />
+              <p className="kicker">E-maily</p>
+              <h2>Vidíš, či správa naozaj odišla</h2>
+              <p>
+                Výpadok, obnova, pripomienka, SSL a test. Pri každej správe je stav fronty, počet pokusov, chyba SMTP,
+                príjemca, payload a čas doručenia.
+              </p>
+            </article>
+            <article className="story-card mint" data-icon-trigger>
+              <Activity size={20} />
+              <p className="kicker">Detail monitora</p>
+              <h2>Viac než zelená alebo červená</h2>
+              <p>
+                Dostupnosť 24 h / 7 dní / 30 dní, min/priemer/max odozva, posledné kontroly, incidenty, SSL, heartbeat,
+                prahy, ďalšia kontrola a súvisiace e-maily.
+              </p>
+            </article>
+          </div>
+        </section>
+        <section className="landing-section">
+          <p className="kicker">Typy správ</p>
+          <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+            Päť e-mailov, každý s vlastným dôvodom
+          </h2>
+          <div className="landing-types" style={{ marginTop: 18 }}>
+            {[
+              ["DOWN", "Monitor prešiel do výpadku. V payloade je príčina.", "rose"],
+              ["RECOVERY", "Cieľ sa vrátil. Incident je uzavretý.", "mint"],
+              ["REMINDER", "Výpadok stále beží a prišiel čas pripomienky.", "lemon"],
+              ["SSL_EXPIRING", "Certifikátu ostáva 14 dní alebo menej.", "sky"],
+              ["TEST", "Admin overí, že SMTP a príjemcovia fungujú.", "lilac"],
+            ].map(([title, copy, tone]) => (
+              <article key={title} className={`type-card ${tone}`}>
+                <strong>{title}</strong>
+                <p>{copy}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="landing-section">
+          <p className="kicker">Prevádzka</p>
+          <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+            Workery merajú, dashboard žije
+          </h2>
+          <div className="landing-ops">
+            <article className="ops-card sky" data-icon-trigger>
+              <Cpu size={22} />
+              <h3>Workery</h3>
+              <p>Každý worker hlási hostname, verziu, kapacitu a heartbeat. Keď zmĺkne, aktívne kontroly idú do UNKNOWN.</p>
+            </article>
+            <article className="ops-card" data-icon-trigger>
+              <Clock3 size={22} />
+              <h3>Prahy</h3>
+              <p>DOWN po N chybách, UP po M úspechoch. Interval od 30 s, timeout, ďalšia kontrola a sériové počítadlá sú v detaile monitora.</p>
+            </article>
+            <article className="ops-card mint" data-icon-trigger>
+              <Activity size={22} />
+              <h3>Živé stavy</h3>
+              <p>Dashboard počúva GraphQL subscriptions. Zmena stavu, incident aj worker sa ukážu bez ručného obnovenia.</p>
+            </article>
+          </div>
+        </section>
+        <section className="landing-section">
+          <p className="kicker">Tím</p>
+          <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+            Admin spravuje, viewer číta
+          </h2>
+          <div className="role-grid">
+            <article className="role-card admin" data-icon-trigger>
+              <Pause size={20} />
+              <p className="kicker">Admin</p>
+              <h3>Vytvára monitory, pauzuje, testuje e-mail a maže ciele.</h3>
+              <ul>
+                <li>Interval, timeout a prahy DOWN/UP</li>
+                <li>Príjemcovia a HTTP hlavičky</li>
+                <li>Testovací e-mail pred ostrou prevádzkou</li>
+              </ul>
+            </article>
+            <article className="role-card" data-icon-trigger>
+              <Shield size={20} />
+              <p className="kicker">Viewer</p>
+              <h3>Vidí stavy, incidenty, workery a doručenia.</h3>
+              <ul>
+                <li>Bez CRUD zásahov</li>
+                <li>Detail monitora ostáva čitateľný</li>
+                <li>E-maily a výpadky pre celý tím</li>
+              </ul>
+            </article>
+          </div>
+        </section>
+        <section className="landing-section">
+          <article className="secure-panel" data-icon-trigger>
+            <span className="landing-icon">
+              <Lock size={20} />
+            </span>
+            <div>
+              <p className="kicker">Bezpečnosť</p>
+              <h2>Session, CSRF a skryté hlavičky</h2>
+              <p>
+                Prihlásenie ide cez httpOnly cookie. Zápisy vyžadujú CSRF token. Citlivé HTTP hlavičky sa v dashboarde
+                neukazujú, ostáva len názov a príznak citlivosti.
+              </p>
+              <div className="chip-row">
+                <span className="chip">pw_session</span>
+                <span className="chip">x-csrf-token</span>
+                <span className="chip">skryté hodnoty hlavičiek</span>
+              </div>
+            </div>
+          </article>
+        </section>
+        <section className="landing-section" id="faq">
+          <p className="kicker">Otázky</p>
+          <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+            Čo tím uvidí hneď po prihlásení
+          </h2>
+          <div className="faq-list">
+            {[
+              ["Kto čo môže?", "Admin vytvára a upravuje monitory. Viewer číta stavy, výpadky, workery a doručenia."],
+              ["Čo keď worker spadne?", "Aktívne kontroly prejdú do UNKNOWN. Heartbeat ostáva v réžii API."],
+              ["Kedy príde e-mail?", "Pri DOWN, obnove, voliteľnej pripomienke a 14 dní pred koncom SSL."],
+              ["Ako viem, že mail odišiel?", "V detaile e-mailu je SENT, čas, príjemca, provider ID alebo chyba."],
+              ["Čo meria SSL monitor?", "Odtlačok, dátum platnosti a dni do expirácie. Detail ukáže aj posledné meranie."],
+              ["Ako funguje heartbeat?", "Služba pošle POST na unikátnu URL. Ak sa v intervale neozve, vznikne výpadok."],
+              ["Dá sa monitor pozastaviť?", "Áno. PAUSED zastaví kontroly, kým admin monitor znova neobnoví."],
+              ["Je to pre viac firiem?", "Nie. Pulsewatch je nástroj pre jeden tím. Nový účet prejde onboardingom: názov firmy a prvé monitory."],
+            ].map(([title, copy]) => (
+              <details key={title} className="faq-item">
+                <summary>{title}</summary>
+                <p>{copy}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+        <section className="landing-section">
+          <article {...stylex.props(ui.card)} style={{ textAlign: "center" }}>
+            <p className="kicker">Pripravené pre jeden tím</p>
+            <h2 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>
+              Otvor dashboard a pozri stavy, výpadky aj e-maily.
+            </h2>
+            <p {...stylex.props(ui.muted)}>Nový účet prejde onboardingom. Demo účty ostávajú na prihlasovacej stránke.</p>
+            <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap", marginTop: 18 }}>
+              <Link to="/register">
+                <Button>Založiť účet</Button>
+              </Link>
+              <Link to="/login">
+                <Button tone="ghost">Prihlásiť sa</Button>
+              </Link>
+            </div>
+          </article>
+        </section>
+        <footer className="landing-foot">
+          <span>Pulsewatch · jeden tím · živé stavy</span>
+          <span>HTTP · TCP · PING · SSL · HEARTBEAT</span>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function LoginPage() {
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const me = useMe();
+  const [email, setEmail] = useState("tina.r@example.net");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const login = useMutation({
+    mutationFn: () =>
+      gql<{ login: { csrfToken: string; user: User } }>(LOGIN_MUTATION, { email, password }),
+    onSuccess: async (data) => {
+      setCsrfToken(data.login.csrfToken);
+      await client.invalidateQueries({ queryKey: ["me"] });
+      notify.success("Prihlásenie úspešné", data.login.user.email);
+      navigate(data.login.user.onboardingCompleted ? "/app" : "/onboarding");
+    },
+    onError: (err: Error) => {
+      const message = err.message === "Invalid email or password" ? "Nesprávny e-mail alebo heslo." : err.message;
+      setError(message);
+      notify.error("Prihlásenie zlyhalo", message);
+    },
+  });
+
+  if (me.data) {
+    return <Navigate to={me.data.onboardingCompleted ? "/app" : "/onboarding"} replace />;
+  }
+
+  return (
+    <div {...stylex.props(ui.page)}>
+      <div className="login-wrap" style={{ maxWidth: 480 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <BrandLockup to="/" subtitle="Prihlásenie do tímu" />
+          <ThemeToggle />
+        </div>
+        <Fade>
+          <form
+            {...stylex.props(ui.card, ui.grid)}
+            style={{ marginTop: 22 }}
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault();
+              setError(null);
+              login.mutate();
+            }}
+          >
+            <p className="kicker">Relácia v cookie</p>
+            <h1 {...stylex.props(ui.h2)}>Prihlásenie</h1>
+            <Field label="E-mail">
+              <TextInput value={email} onChange={(e) => setEmail(e.target.value)} type="email" required autoComplete="username" />
+            </Field>
+            <Field label="Heslo">
+              <TextInput
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                type="password"
+                required
+                autoComplete="current-password"
+              />
+            </Field>
+            {error ? (
+              <div {...stylex.props(ui.error)} role="alert">
+                {error === "Invalid email or password" ? "Nesprávny e-mail alebo heslo." : error}
+              </div>
+            ) : null}
+            <Button type="submit" disabled={login.isPending}>
+              {login.isPending ? "Prihlasujem…" : "Prihlásiť"}
+            </Button>
+            <p {...stylex.props(ui.muted)} style={{ margin: 0, fontSize: "0.92rem" }}>
+              Lokálne účty: tina.r@example.net / PulsewatchAdmin1! a zoe.m@example.net /
+              PulsewatchViewer1!
+            </p>
+            <p className="auth-switch" {...stylex.props(ui.muted)}>
+              Nemáš účet? <Link to="/register">Pozri, ako sa dostať do tímu</Link>
+            </p>
+          </form>
+        </Fade>
+      </div>
+    </div>
+  );
+}
+
+function RegisterPage() {
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const me = useMe();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const registration = useQuery({
+    queryKey: ["registration-open"],
+    queryFn: async () => (await gql<{ registrationOpen: boolean }>(REGISTRATION_QUERY)).registrationOpen,
+  });
+  const register = useMutation({
+    mutationFn: () => gql<{ register: { csrfToken: string; user: User } }>(REGISTER_MUTATION, { email, password }),
+    onSuccess: async (data) => {
+      setCsrfToken(data.register.csrfToken);
+      await client.invalidateQueries({ queryKey: ["me"] });
+      notify.success("Účet je pripravený", "Nastav firmu a prvé monitory.");
+      navigate("/onboarding");
+    },
+    onError: (err: Error) => {
+      const message = errorMessage(err, "Registrácia zlyhala.");
+      setError(message);
+      notify.error("Registrácia zlyhala", message);
+    },
+  });
+
+  if (me.data) {
+    return <Navigate to={me.data.onboardingCompleted ? "/app" : "/onboarding"} replace />;
+  }
+  if (registration.isLoading) {
+    return <RouteFallback label="Overujem registráciu" />;
+  }
+
+  return (
+    <div {...stylex.props(ui.page)}>
+      <div className="login-wrap" style={{ maxWidth: 480 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <BrandLockup to="/" subtitle="Nový účet tímu" />
+          <ThemeToggle />
+        </div>
+        <Fade>
+          {registration.data ? (
+            <form
+              {...stylex.props(ui.card, ui.grid)}
+              style={{ marginTop: 22 }}
+              onSubmit={(event: FormEvent) => {
+                event.preventDefault();
+                setError(null);
+                register.mutate();
+              }}
+            >
+              <p className="kicker">Prvý účet tímu</p>
+              <h1 {...stylex.props(ui.h2)}>Nový účet</h1>
+              <Field label="E-mail">
+                <TextInput value={email} onChange={(e) => setEmail(e.target.value)} type="email" required autoComplete="username" />
+              </Field>
+              <Field label="Heslo">
+                <TextInput
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  type="password"
+                  required
+                  minLength={10}
+                  autoComplete="new-password"
+                />
+              </Field>
+              {error ? (
+                <div {...stylex.props(ui.error)} role="alert">
+                  {error}
+                </div>
+              ) : null}
+              <Button type="submit" disabled={register.isPending}>
+                {register.isPending ? "Zakladám účet…" : "Pokračovať na onboarding"}
+              </Button>
+              <p {...stylex.props(ui.muted)} style={{ margin: 0, fontSize: "0.92rem" }}>
+                Heslo aspoň 10 znakov, písmeno aj číslo. Prvý účet je admin a po registrácii nastaví firmu a monitory.
+              </p>
+              <p className="auth-switch" {...stylex.props(ui.muted)}>
+                Už máš účet? <Link to="/login">Prihlás sa</Link>
+              </p>
+            </form>
+          ) : (
+            <article {...stylex.props(ui.card, ui.grid)} style={{ marginTop: 22 }}>
+              <p className="kicker">Registrácia zatvorená</p>
+              <h1 {...stylex.props(ui.h2)}>Účet pridá admin</h1>
+              <p {...stylex.props(ui.muted)}>
+                Pulsewatch je nástroj jedného tímu. Verejná registrácia ostáva otvorená len pri prvom spustení. Ďalšieho človeka pridá admin na stránke Tím.
+              </p>
+              <p className="auth-switch" {...stylex.props(ui.muted)}>
+                <Link to="/login">Prejsť na prihlásenie</Link>
+              </p>
+            </article>
+          )}
+        </Fade>
+      </div>
+    </div>
+  );
+}
+
+function RequireAuth() {
+  const me = useMe();
+  if (me.isLoading) {
+    return <RouteFallback label="Načítavam reláciu" />;
+  }
+  if (me.error) {
+    return <ErrorState message={me.error.message} onRetry={() => void me.refetch()} />;
+  }
+  if (!me.data) {
+    return <Navigate to="/login" replace />;
+  }
+  if (!me.data.onboardingCompleted) {
+    return <Navigate to="/onboarding" replace />;
+  }
+  return <Shell user={me.data} />;
+}
+
+function SettingsRoute() {
+  const me = useMe();
+  if (!me.data) {
+    return <RouteFallback label="Načítavam profil" />;
+  }
+  return <SettingsPage user={me.data} />;
+}
+
+function Shell({ user }: { user: User }) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const now = useClock();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 980px)").matches);
+  const [sideCollapsed, setSideCollapsed] = useState(() => window.localStorage.getItem("pw_side") === "collapsed");
+  const [search, setSearch] = useState("");
+  const [hitIndex, setHitIndex] = useState(0);
+  const [commandOpen, setCommandOpen] = useState(false);
+  useLiveInvalidation(true);
+  const workspace = useQuery({
+    queryKey: ["workspace"],
+    queryFn: async () => (await gql<{ workspace: Workspace }>(WORKSPACE_QUERY)).workspace,
+  });
+  const overview = useQuery({
+    queryKey: ["overview"],
+    queryFn: async () => (await gql<{ overview: OverviewStats }>(OVERVIEW_QUERY)).overview,
+    refetchInterval: 8000,
+  });
+  const monitors = useQuery({
+    queryKey: ["monitors", {}],
+    queryFn: async () => (await gql<{ monitors: Monitor[] }>(MONITORS_QUERY, { filter: {} })).monitors,
+    refetchInterval: 8000,
+  });
+  const initials = profileInitials(user);
+  const hits = useMemo(
+    () => (search.trim() ? fuzzySearch(monitors.data ?? [], search, ["name", "type", "target", "status"], 5) : []),
+    [monitors.data, search],
+  );
+  const crumb = location.pathname.startsWith("/app/monitors")
+    ? "Monitory"
+    : location.pathname.startsWith("/app/incidents")
+      ? "Výpadky"
+      : location.pathname.startsWith("/app/emails")
+        ? "E-maily"
+        : location.pathname.startsWith("/app/workers")
+          ? "Workery"
+          : location.pathname.startsWith("/app/team")
+            ? "Tím"
+            : location.pathname.startsWith("/app/audit")
+              ? "Audit"
+              : location.pathname.startsWith("/app/settings")
+                ? "Nastavenia"
+                : location.pathname === "/app" || location.pathname === "/app/"
+                  ? "Prehľad"
+                  : "Nenájdené";
+  const company = workspace.data?.companyName || "Pulsewatch";
+  const down = overview.data?.down ?? 0;
+  const openIncidents = overview.data?.openIncidents ?? 0;
+  const failedEmails = overview.data?.failedEmails ?? 0;
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 980px)");
+    const sync = () => {
+      setCompact(media.matches);
+      if (!media.matches) {
+        setMenuOpen(false);
+      }
+    };
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem("pw_side", sideCollapsed ? "collapsed" : "open");
+  }, [sideCollapsed]);
+
+  useEffect(() => {
+    const sync = () => {
+      setSideCollapsed(window.localStorage.getItem("pw_side") === "collapsed");
+    };
+    window.addEventListener("pw-side", sync);
+    return () => window.removeEventListener("pw-side", sync);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen((open) => !open);
+        return;
+      }
+      if (event.key === "Escape") {
+        setCommandOpen(false);
+      }
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (event.key === "[") {
+        if (!compact) {
+          event.preventDefault();
+          setSideCollapsed((collapsed) => !collapsed);
+        }
+        return;
+      }
+      if (event.key === "/") {
+        event.preventDefault();
+        if (compact) {
+          setMenuOpen(true);
+          window.setTimeout(() => {
+            document.querySelector<HTMLInputElement>(".sheet-side .side-search input")?.focus();
+          }, 40);
+          return;
+        }
+        if (sideCollapsed) {
+          setSideCollapsed(false);
+          window.setTimeout(() => {
+            document.querySelector<HTMLInputElement>(".app-side .side-search input")?.focus();
+          }, 40);
+          return;
+        }
+        document.querySelector<HTMLInputElement>(".side-search input")?.focus();
+      }
+      const jumps: Record<string, string> = {
+        "1": "/app",
+        "2": "/app/monitors",
+        "3": "/app/incidents",
+        "4": "/app/emails",
+        "5": "/app/workers",
+        "6": "/docs",
+        "7": "/app/team",
+        "8": "/app/audit",
+        "9": "/app/settings",
+      };
+      const next = jumps[event.key];
+      if (next) {
+        navigate(next);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [compact, navigate, sideCollapsed]);
+
+  async function logout() {
+    try {
+      await gql(LOGOUT_MUTATION);
+      setCsrfToken(null);
+      await client.clear();
+      notify.info("Odhlásené");
+      navigate("/login");
+    } catch (err) {
+      notify.error("Odhlásenie zlyhalo", errorMessage(err, "Skús to znova."));
+    }
+  }
+
+  const sidePanel = (
+    <>
+      <div className="side-head">
+        <NavLink to="/app/settings" className="side-user side-profile profile-link" title="Nastavenia" aria-label="Nastavenia profilu">
+          <ProfileChip user={user} company={company} />
+        </NavLink>
+        {!compact ? (
+          <button
+            type="button"
+            className="side-collapse"
+            aria-label={sideCollapsed ? "Otvoriť ľavé menu" : "Zatvoriť ľavé menu"}
+            title={sideCollapsed ? "Otvoriť menu  [" : "Zatvoriť menu  ["}
+            onClick={() => setSideCollapsed((collapsed) => !collapsed)}
+          >
+            {sideCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+        ) : null}
+      </div>
+      <label
+        className="side-search"
+        title="Hľadať monitor"
+        onClick={() => {
+          if (!compact && sideCollapsed) {
+            setSideCollapsed(false);
+            window.setTimeout(() => {
+              document.querySelector<HTMLInputElement>(".app-side .side-search input")?.focus();
+            }, 40);
+          }
+        }}
+      >
+        <Search size={16} />
+        <input
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setHitIndex(0);
+          }}
+          onKeyDown={(event) => {
+            if (!search.trim() || hits.length === 0) {
+              return;
+            }
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setHitIndex((index) => (index + 1) % hits.length);
+            }
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setHitIndex((index) => (index - 1 + hits.length) % hits.length);
+            }
+            if (event.key === "Enter") {
+              const hit = hits[hitIndex];
+              if (hit) {
+                navigate(`/app/monitors/${hit.id}`);
+                setSearch("");
+              }
+            }
+          }}
+          placeholder="Hľadať monitor  /"
+          aria-label="Hľadať monitor"
+        />
+      </label>
+      {search.trim() ? (
+        <div className="side-hits" role="listbox" aria-label="Výsledky monitorov">
+          {hits.length === 0 ? (
+            <span className="miss-inline">
+              <MissPulse compact />
+              Nič sa nenašlo
+            </span>
+          ) : null}
+          {hits.map((monitor, index) => (
+            <Link
+              key={monitor.id}
+              to={`/app/monitors/${monitor.id}`}
+              className={index === hitIndex ? "active" : ""}
+              onClick={() => setSearch("")}
+            >
+              {monitor.name}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+      <Link to="/app/emails" className="side-inbox" title="Inbox" aria-label="Inbox">
+        <span>
+          <span className="side-text">Inbox</span>
+          {failedEmails > 0 ? <i>{failedEmails}</i> : null}
+        </span>
+        <small className="side-text">
+          {overview.data?.pendingEmails ?? 0} vo fronte · {failedEmails} zlyhaných
+        </small>
+      </Link>
+      <nav className="side-nav" aria-label="Hlavná navigácia">
+        <NavLink to="/app" end title="Prehľad" aria-label="Prehľad">
+          <LayoutDashboard size={18} />
+          <span className="side-text">Prehľad</span>
+          {down > 0 ? <span className="side-badge down">{down}</span> : null}
+        </NavLink>
+        <NavLink to="/app/monitors" title="Monitory" aria-label="Monitory">
+          <Activity size={18} />
+          <span className="side-text">Monitory</span>
+        </NavLink>
+        <NavLink to="/app/incidents" title="Výpadky" aria-label="Výpadky">
+          <AlertTriangle size={18} />
+          <span className="side-text">Výpadky</span>
+          {openIncidents > 0 ? <span className="side-badge down">{openIncidents}</span> : null}
+        </NavLink>
+        <NavLink to="/app/emails" title="E-maily" aria-label="E-maily">
+          <Mail size={18} />
+          <span className="side-text">E-maily</span>
+          {failedEmails > 0 ? <span className="side-badge warn">{failedEmails}</span> : null}
+        </NavLink>
+        <NavLink to="/app/workers" title="Workery" aria-label="Workery">
+          <Cpu size={18} />
+          <span className="side-text">Workery</span>
+        </NavLink>
+        <NavLink to="/app/team" title="Tím" aria-label="Tím">
+          <Users size={18} />
+          <span className="side-text">Tím</span>
+        </NavLink>
+        <NavLink to="/app/audit" title="Audit" aria-label="Audit">
+          <ScrollText size={18} />
+          <span className="side-text">Audit</span>
+        </NavLink>
+        <NavLink to="/app/settings" title="Nastavenia" aria-label="Nastavenia">
+          <Settings size={18} />
+          <span className="side-text">Nastavenia</span>
+        </NavLink>
+        <NavLink to="/docs" title="Dokumentácia" aria-label="Dokumentácia">
+          <BookOpen size={18} />
+          <span className="side-text">Dokumentácia</span>
+        </NavLink>
+      </nav>
+      <button type="button" className="side-command" title="Príkazy" onClick={() => setCommandOpen(true)}>
+        <Command size={16} />
+        <span className="side-text">Príkazy</span>
+        <kbd className="side-text">⌘K</kbd>
+      </button>
+      <div className="side-foot">
+        <div className="clock-pill side-text">{now.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" })}</div>
+        <button type="button" className="side-logout" title="Odhlásiť" onClick={() => void logout()}>
+          <LogOut size={18} />
+          <span className="side-text">Odhlásiť</span>
+        </button>
+        <ThemeToggle />
+      </div>
+    </>
+  );
+
+  return (
+    <div className={`app-shell${sideCollapsed && !compact ? " side-collapsed" : ""}`}>
+      <a className="skip-link" href="#obsah">
+        Preskočiť na obsah
+      </a>
+      {compact ? (
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen} title="Menu" tone="side" id="lava-navigacia">
+          <div className="sheet-side-body">{sidePanel}</div>
+        </Sheet>
+      ) : (
+        <aside className={`app-side${sideCollapsed ? " collapsed" : ""}`} id="lava-navigacia">
+          {sidePanel}
+        </aside>
+      )}
+      <div className="app-main">
+        <header className="app-top">
+          <button
+            type="button"
+            className="menu-toggle"
+            aria-expanded={compact ? menuOpen : !sideCollapsed}
+            aria-controls="lava-navigacia"
+            aria-label={compact ? (menuOpen ? "Zavrieť menu" : "Otvoriť menu") : sideCollapsed ? "Otvoriť ľavé menu" : "Zatvoriť ľavé menu"}
+            {...(compact ? {} : { title: sideCollapsed ? "Otvoriť menu  [" : "Zatvoriť menu  [" })}
+            onClick={() => {
+              if (compact) {
+                setMenuOpen((open) => !open);
+                return;
+              }
+              setSideCollapsed((collapsed) => !collapsed);
+            }}
+          >
+            {compact ? menuOpen ? <X size={20} /> : <Menu size={20} /> : sideCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
+            <span className="sr-only">{compact ? (menuOpen ? "Zavrieť" : "Menu") : sideCollapsed ? "Otvoriť menu" : "Zatvoriť menu"}</span>
+          </button>
+          <nav className="crumb" aria-label="Omrvinky">
+            <Link to="/app">{company}</Link>
+            <span>/</span>
+            <strong>{crumb}</strong>
+          </nav>
+          <button type="button" className="top-command" onClick={() => setCommandOpen(true)}>
+            <Search size={16} />
+            Hľadať
+            <kbd>⌘K</kbd>
+          </button>
+          <NavLink to="/app/settings" className="top-profile" title="Nastavenia" aria-label="Nastavenia profilu">
+            <span className="avatar">{initials}</span>
+          </NavLink>
+          <ThemeToggle />
+        </header>
+        <main id="obsah" className="app-content">
+          <Suspense fallback={<RouteFallback label="Načítavam sekciu" />}>
+            <Outlet />
+          </Suspense>
+        </main>
+      </div>
+      {commandOpen ? (
+        <CommandMenu
+          monitors={monitors.data ?? []}
+          onClose={() => setCommandOpen(false)}
+          onGo={(to) => {
+            setCommandOpen(false);
+            navigate(to);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function CommandMenu({
+  monitors,
+  onClose,
+  onGo,
+}: {
+  monitors: Monitor[];
+  onClose: () => void;
+  onGo: (to: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const items = useMemo(() => {
+    const pages = [
+      { label: "Prehľad", to: "/app", hint: "1", keywords: "dashboard pulse mapa overview" },
+      { label: "Monitory", to: "/app/monitors", hint: "2", keywords: "katalóg zoznam http ssl" },
+      { label: "Nový monitor", to: "/app/monitors/new", hint: "CRUD", keywords: "pridať vytvoriť" },
+      { label: "Výpadky", to: "/app/incidents", hint: "3", keywords: "incidenty downtime" },
+      { label: "E-maily", to: "/app/emails", hint: "4", keywords: "notifikácie inbox" },
+      { label: "Workery", to: "/app/workers", hint: "5", keywords: "checker heartbeat" },
+      { label: "Dokumentácia", to: "/docs", hint: "6", keywords: "docs návod" },
+      { label: "Tím", to: "/app/team", hint: "7", keywords: "ľudia členovia role" },
+      { label: "Audit", to: "/app/audit", hint: "8", keywords: "log zmeny kto kedy" },
+      { label: "Nastavenia", to: "/app/settings", hint: "9", keywords: "profil heslo firma téma" },
+    ];
+    const monitorItems = monitors.map((monitor) => ({
+      label: monitor.name,
+      to: `/app/monitors/${monitor.id}`,
+      hint: monitor.status,
+      keywords: `${monitor.type} ${monitor.target} ${monitor.status}`,
+    }));
+    const catalog = [...pages, ...monitorItems];
+    if (!query.trim()) {
+      return catalog.slice(0, 10);
+    }
+    return fuzzySearch(catalog, query, ["label", "hint", "keywords"], 10);
+  }, [monitors, query]);
+
+  return (
+    <div className="command-overlay" role="presentation" onClick={onClose}>
+      <div
+        className="command-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Príkazy"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <input
+          autoFocus
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Kam ísť alebo ktorý monitor otvoriť"
+          aria-label="Hľadať príkaz"
+        />
+        <div className="command-list">
+          {items.length === 0 ? (
+            <p className="miss-inline">
+              <MissPulse compact />
+              Nič sa nenašlo.
+            </p>
+          ) : null}
+          {items.map((item) => (
+            <button key={item.to} type="button" onClick={() => onGo(item.to)}>
+              <span>{item.label}</span>
+              <small>{item.hint}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OverviewPage() {
+  const workspace = useQuery({
+    queryKey: ["workspace"],
+    queryFn: async () => (await gql<{ workspace: Workspace }>(WORKSPACE_QUERY)).workspace,
+  });
+  const overview = useQuery({
+    queryKey: ["overview"],
+    queryFn: async () => (await gql<{ overview: OverviewStats }>(OVERVIEW_QUERY)).overview,
+    refetchInterval: 8000,
+  });
+  const monitors = useQuery({
+    queryKey: ["monitors", {}],
+    queryFn: async () => (await gql<{ monitors: Monitor[] }>(MONITORS_QUERY, { filter: {} })).monitors,
+    refetchInterval: 8000,
+  });
+  const workers = useQuery({
+    queryKey: ["workers"],
+    queryFn: async () => (await gql<{ workers: WorkerNode[] }>(WORKERS_QUERY)).workers,
+    refetchInterval: 8000,
+  });
+  const incidents = useQuery({
+    queryKey: ["incidents", { overview: true }],
+    queryFn: async () =>
+      (
+        await gql<{ incidents: { items: IncidentRecord[]; page: PageInfo } }>(INCIDENTS_QUERY, {
+          filter: {},
+          page: 1,
+          pageSize: 3,
+        })
+      ).incidents.items,
+    refetchInterval: 8000,
+  });
+  const failedEmails = useQuery({
+    queryKey: ["notifications", { overview: true }],
+    queryFn: async () =>
+      (
+        await gql<{ notifications: { items: NotificationItem[]; page: PageInfo } }>(NOTIFICATIONS_QUERY, {
+          filter: { status: "FAILED" },
+          page: 1,
+          pageSize: 3,
+        })
+      ).notifications.items,
+    refetchInterval: 8000,
+  });
+  const list = monitors.data ?? [];
+  const stats = overview.data;
+  const counts = useMemo(() => {
+    return {
+      up: stats?.up ?? list.filter((item) => item.status === "UP").length,
+      down: stats?.down ?? list.filter((item) => item.status === "DOWN").length,
+      paused: stats?.paused ?? list.filter((item) => item.status === "PAUSED").length,
+      unknown: stats?.unknown ?? list.filter((item) => item.status === "UNKNOWN").length,
+    };
+  }, [list, stats]);
+  const liveWorkers = stats?.liveWorkers ?? (workers.data ?? []).filter((worker) => worker.alive).length;
+  const healthy = counts.up;
+  const down = list.filter((item) => item.status === "DOWN");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = list.find((item) => item.id === selectedId) ?? down[0] ?? list[0] ?? null;
+  const availability = list.length === 0 ? 0 : Math.round((healthy / list.length) * 1000) / 10;
+
+  if (overview.isLoading || monitors.isLoading) {
+    return <LoadingBlock label="Načítavam prehľad" />;
+  }
+  if (overview.error || monitors.error) {
+    return (
+      <ErrorState
+        message={(overview.error ?? monitors.error)?.message ?? "Chyba"}
+        onRetry={() => {
+          void overview.refetch();
+          void monitors.refetch();
+        }}
+      />
+    );
+  }
+
+  return (
+    <Fade>
+      <div className="dash">
+        <section className="dash-stage">
+          <div className="dash-stage-head">
+            <div>
+              <p className="kicker">{workspace.data?.companyName || "Pulsewatch"}</p>
+              <h1>Pulse mapa</h1>
+              <p {...stylex.props(ui.muted)}>Živé body monitorov. Klikni na uzol a otvor detail.</p>
+            </div>
+            <div className="dash-legend">
+              <span>
+                <i className="dot up" /> UP {counts.up}
+              </span>
+              <span>
+                <i className="dot down" /> DOWN {counts.down}
+              </span>
+              <span>
+                <i className="dot paused" /> PAUSED {counts.paused}
+              </span>
+              <span>
+                <i className="dot unknown" /> UNKNOWN {counts.unknown}
+              </span>
+            </div>
+          </div>
+          <div className="pulse-map" aria-label="Mapa monitorov">
+            {list.map((monitor, index) => {
+              const angle = (index / Math.max(list.length, 1)) * Math.PI * 2 - Math.PI / 2;
+              const radius = 28 + (index % 3) * 8;
+              const left = 50 + Math.cos(angle) * radius;
+              const top = 50 + Math.sin(angle) * radius * 0.72;
+              return (
+                <button
+                  key={monitor.id}
+                  type="button"
+                  className={`pulse-node ${monitor.status.toLowerCase()}${selected?.id === monitor.id ? " active" : ""}`}
+                  style={{ left: `${left}%`, top: `${top}%`, animationDelay: `${index * 0.18}s` }}
+                  onClick={() => setSelectedId(monitor.id)}
+                  title={`${monitor.name} · ${monitor.status}`}
+                  aria-label={`${monitor.name} ${monitor.status}`}
+                />
+              );
+            })}
+            {selected ? (
+              <article className="pulse-card">
+                <div>
+                  <p className="kicker">{selected.type}</p>
+                  <strong>{selected.name}</strong>
+                  <p {...stylex.props(ui.muted)}>
+                    {selected.target || "heartbeat"} · {selected.lastLatencyMs != null ? `${selected.lastLatencyMs} ms` : "bez merania"}
+                  </p>
+                </div>
+                <div className="pulse-card-row">
+                  <StatusPill status={selected.status} />
+                  <Link to={`/app/monitors/${selected.id}`} className="pulse-detail">
+                    Otvoriť detail
+                  </Link>
+                </div>
+              </article>
+            ) : (
+              <p className="pulse-empty">Zatiaľ žiadne monitory.</p>
+            )}
+          </div>
+          <div className="dash-foot">
+            <article>
+              <span>Dostupnosť</span>
+              <strong>{availability}%</strong>
+            </article>
+            <article>
+              <span>Otvorené výpadky</span>
+              <strong>{stats?.openIncidents ?? 0}</strong>
+            </article>
+            <article>
+              <span>Živé workery</span>
+              <strong>
+                {liveWorkers}/{(workers.data ?? []).length}
+              </strong>
+            </article>
+          </div>
+        </section>
+        <aside className="dash-rail">
+          <div className="metric-grid">
+            <Link to="/app/monitors" className="metric-card sky" data-icon-trigger>
+              <Activity size={18} />
+              <span>Aktívne monitory</span>
+              <strong>{stats?.monitorsTotal ?? list.length}</strong>
+              <small>Otvoriť katalóg →</small>
+            </Link>
+            <Link to="/app/incidents" className="metric-card lemon" data-icon-trigger>
+              <AlertTriangle size={18} />
+              <span>Kritické výpadky</span>
+              <strong>{stats?.openIncidents ?? counts.down}</strong>
+              <small>Otvoriť výpadky →</small>
+            </Link>
+            <Link to="/app/workers" className="metric-card mint" data-icon-trigger>
+              <Cpu size={18} />
+              <span>Workery</span>
+              <strong>{liveWorkers}</strong>
+              <small>živých z {(workers.data ?? []).length} →</small>
+            </Link>
+            <Link to="/app/emails" className="metric-card cyan" data-icon-trigger>
+              <Mail size={18} />
+              <span>Odoslané e-maily</span>
+              <strong>{stats?.sentEmails ?? 0}</strong>
+              <small>{stats?.failedEmails ?? 0} zlyhaných →</small>
+            </Link>
+          </div>
+          <article className="active-list">
+            <div className="active-list-head">
+              <h2>Aktívne monitory</h2>
+              <Link to="/app/monitors">Všetky</Link>
+            </div>
+            {list.slice(0, 5).map((monitor) => (
+              <Link key={monitor.id} to={`/app/monitors/${monitor.id}`} className="active-row" data-icon-trigger>
+                <span className={`avatar mini ${monitor.status.toLowerCase()}`}>{monitor.name.slice(0, 1)}</span>
+                <span>
+                  <strong>{monitor.name}</strong>
+                  <small>
+                    {monitor.type} · {monitor.target || "heartbeat"}
+                  </small>
+                </span>
+                <StatusPill status={monitor.status} />
+              </Link>
+            ))}
+          </article>
+          <article className="active-list">
+            <div className="active-list-head">
+              <h2>Posledné výpadky</h2>
+              <Link to="/app/incidents">Všetky</Link>
+            </div>
+            {(incidents.data ?? []).length === 0 ? <p {...stylex.props(ui.muted)}>Zatiaľ žiadne výpadky.</p> : null}
+            {(incidents.data ?? []).map((incident) => (
+              <Link key={incident.id} to={`/app/incidents/${incident.id}`} className="active-row">
+                <span>
+                  <strong>{incident.monitorName}</strong>
+                  <small>
+                    {incident.cause} · {incident.status}
+                  </small>
+                </span>
+              </Link>
+            ))}
+          </article>
+          <article className="active-list">
+            <div className="active-list-head">
+              <h2>Zlyhané e-maily</h2>
+              <Link to="/app/emails">Všetky</Link>
+            </div>
+            {failedEmails.isLoading ? (
+              <p className="inline-load" {...stylex.props(ui.muted)}>
+                <Spinner size="sm" label="Načítavam doručenia" /> Načítavam doručenia…
+              </p>
+            ) : null}
+            {!failedEmails.isLoading && (failedEmails.data ?? []).length === 0 ? (
+              <p {...stylex.props(ui.muted)}>Žiadne zlyhané doručenie.</p>
+            ) : null}
+            {(failedEmails.data ?? []).map((item) => (
+              <Link key={item.id} to={`/app/emails/${item.id}`} className="active-row">
+                <span>
+                  <strong>{item.monitorName ?? item.type}</strong>
+                  <small>{item.lastError ?? item.status}</small>
+                </span>
+              </Link>
+            ))}
+          </article>
+        </aside>
+      </div>
+    </Fade>
+  );
+}
+

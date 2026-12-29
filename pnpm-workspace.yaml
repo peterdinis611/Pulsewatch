@@ -1,0 +1,21 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+strictPeerDependencies: false
+autoInstallPeers: true
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - prisma
+  - better-sqlite3
+  - esbuild
+  - "@apollo/protobufjs"
+  - "@parcel/watcher"
+allowBuilds:
+  "@apollo/protobufjs": true
+  "@parcel/watcher": true
+  "@prisma/engines": true
+  better-sqlite3: true
+  esbuild: true
+  prisma: true
+  argon2: true
