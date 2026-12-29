@@ -109,8 +109,8 @@ export function OnboardingPage() {
   const savedCompany = companyName.trim();
 
   return (
-    <div className="landing-frame">
-      <div className="landing-wrap onboarding-wrap">
+    <div className="landing-frame min-h-screen">
+      <div className="landing-wrap onboarding-wrap mx-auto w-full">
         <header className="app-nav" style={{ paddingInline: 0, background: "transparent" }}>
           <div className="brand-lockup">
             <span className="brand-mark">P</span>

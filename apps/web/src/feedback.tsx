@@ -58,13 +58,13 @@ export function LoadingBlock({
         <div className="load-detail">
           <Skeleton height={88} />
           <Skeleton height={220} />
-          <div className="card-grid">
+          <div className="card-grid grid gap-4">
             <Skeleton height={160} />
             <Skeleton height={160} />
           </div>
         </div>
       ) : (
-        <div className="card-grid">
+        <div className="card-grid grid gap-4">
           <Skeleton height={180} />
           <Skeleton height={180} />
           <Skeleton height={180} />
@@ -94,7 +94,7 @@ function stateCardProps(extra: string) {
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="page-pad">
+    <div className="page-pad mx-auto w-full">
       <article {...stateCardProps("state-card state-error")} role="alert">
         <p className="kicker">Chyba</p>
         <h1 {...stylex.props(ui.h2)} style={{ marginTop: 8 }}>

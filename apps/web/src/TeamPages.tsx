@@ -112,8 +112,8 @@ export function TeamPage() {
   const admins = members.filter((member) => member.role === "ADMIN").length;
 
   return (
-    <div className="page-pad">
-      <div className="catalog-head">
+    <div className="page-pad mx-auto w-full">
+      <div className="catalog-head flex items-end justify-between gap-4">
         <div>
           <p className="kicker">Tím</p>
           <h1 {...stylex.props(ui.h2)}>Ľudia v tíme</h1>
@@ -123,7 +123,7 @@ export function TeamPage() {
         </div>
       </div>
       {isAdmin ? (
-        <form className="form-grid" style={{ margin: "18px 0" }} onSubmit={onAdd}>
+        <form className="form-grid grid gap-4" style={{ margin: "18px 0" }} onSubmit={onAdd}>
           <article {...stylex.props(ui.card)} className="span-2">
             <div {...stylex.props(ui.grid)}>
               <p className="kicker">Nový člen</p>
@@ -168,7 +168,7 @@ export function TeamPage() {
           Pridávať ľudí a meniť role môže len admin.
         </p>
       )}
-      <div className="card-grid">
+      <div className="card-grid grid gap-4">
         {members.map((member) => {
           const mine = member.id === me.data?.id;
           return (
@@ -265,15 +265,15 @@ export function AuditPage() {
   });
 
   return (
-    <div className="page-pad">
-      <div className="catalog-head">
+    <div className="page-pad mx-auto w-full">
+      <div className="catalog-head flex items-end justify-between gap-4">
         <div>
           <p className="kicker">Audit</p>
           <h1 {...stylex.props(ui.h2)}>Kto čo zmenil</h1>
           <p {...stylex.props(ui.muted)}>Čas, človek a akcia pri monitoroch, tíme, prihlásení a testovacích e-mailoch.</p>
         </div>
       </div>
-      <div className="filter-bar cols-3">
+      <div className="filter-bar cols-3 grid gap-2.5">
         <TextInput
           placeholder="Hľadať e-mail, akciu alebo monitor"
           value={search}
@@ -318,7 +318,7 @@ export function AuditPage() {
       </div>
       {query.isLoading && !query.data ? <LoadingBlock label="Načítavam audit" /> : null}
       {query.error ? <ErrorState message={query.error.message} onRetry={() => void query.refetch()} /> : null}
-      <div className="card-grid">
+      <div className="card-grid grid gap-4">
         {(query.data?.items ?? []).map((entry) => (
           <article
             key={entry.id}

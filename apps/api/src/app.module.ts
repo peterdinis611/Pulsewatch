@@ -4,7 +4,8 @@ import { ApolloDriver, type ApolloDriverConfig } from "@nestjs/apollo";
 import { schemaPath } from "@pulsewatch/graphql";
 import cookieParser from "cookie-parser";
 import type { Request, Response } from "express";
-import { resolveSession, type GqlContext } from "./auth";
+import { assertSubscriptionOrigin, resolveSession, type GqlContext } from "./auth";
+import { publicValidationRules } from "./graphql-guard";
 import { HealthController } from "./health.controller";
 import { MonitorFieldsResolver } from "./monitor.fields";
 import { NotificationFieldsResolver } from "./notification.fields";
@@ -37,12 +38,28 @@ interface GraphqlHttpContext {
         introspection: process.env["NODE_ENV"] !== "production",
         playground: false,
         includeStacktraceInErrorResponses: false,
+        allowBatchedHttpRequests: false,
+        csrfPrevention: true,
+        validationRules: publicValidationRules,
         subscriptions: {
-          "graphql-ws": true,
+          "graphql-ws": {
+            onConnect: (context: { extra?: unknown }) => {
+              try {
+                const extra = context.extra as { request?: Request } | undefined;
+                assertSubscriptionOrigin(extra?.request);
+                return true;
+              } catch {
+                return false;
+              }
+            },
+          },
         },
         context: async (ctx: GraphqlHttpContext): Promise<GqlContext> => {
           const req = ctx.req ?? ctx.extra?.request;
           const res = ctx.res ?? (req as (Request & { res?: Response }) | undefined)?.res;
+          if (!ctx.req && req) {
+            assertSubscriptionOrigin(req);
+          }
           const session = req ? await resolveSession(prisma, req) : null;
           return {
             req: req as Request,

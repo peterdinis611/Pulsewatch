@@ -42,6 +42,7 @@ import { NotFoundPage, ServerErrorPage } from "./ErrorPages";
 import { Sheet } from "./Sheet";
 import { ErrorState, LoadingBlock, MissPulse, RouteFallback, Spinner } from "./feedback";
 import { ProfileChip, profileInitials } from "./Profile";
+import { NotificationsMenu } from "./NotificationsMenu";
 import {
   LOGIN_MUTATION,
   LOGOUT_MUTATION,
@@ -186,8 +187,8 @@ function LandingPage() {
   }, []);
 
   return (
-    <div className="landing-frame">
-      <div className="landing-wrap">
+    <div className="landing-frame min-h-screen">
+      <div className="landing-wrap mx-auto w-full">
         <header className="app-nav landing-head" style={{ paddingInline: 0, background: "transparent" }}>
           <BrandLockup to="/" subtitle="Jeden tím · živé stavy" />
           <nav className="landing-nav landing-nav-desktop" aria-label="Landing">
@@ -653,8 +654,8 @@ function LoginPage() {
 
   return (
     <div {...stylex.props(ui.page)}>
-      <div className="login-wrap" style={{ maxWidth: 480 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+      <div className="login-wrap mx-auto w-full min-h-screen" style={{ maxWidth: 480 }}>
+        <div className="flex items-center justify-between gap-3">
           <BrandLockup to="/" subtitle="Prihlásenie do tímu" />
           <ThemeToggle />
         </div>
@@ -739,8 +740,8 @@ function RegisterPage() {
 
   return (
     <div {...stylex.props(ui.page)}>
-      <div className="login-wrap" style={{ maxWidth: 480 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+      <div className="login-wrap mx-auto w-full min-h-screen" style={{ maxWidth: 480 }}>
+        <div className="flex items-center justify-between gap-3">
           <BrandLockup to="/" subtitle="Nový účet tímu" />
           <ThemeToggle />
         </div>
@@ -839,6 +840,7 @@ function Shell({ user }: { user: User }) {
   const [search, setSearch] = useState("");
   const [hitIndex, setHitIndex] = useState(0);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [notifyOpen, setNotifyOpen] = useState(false);
   useLiveInvalidation(true);
   const workspace = useQuery({
     queryKey: ["workspace"],
@@ -883,6 +885,7 @@ function Shell({ user }: { user: User }) {
 
   useEffect(() => {
     setMenuOpen(false);
+    setNotifyOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -921,6 +924,7 @@ function Shell({ user }: { user: User }) {
       }
       if (event.key === "Escape") {
         setCommandOpen(false);
+        setNotifyOpen(false);
       }
       if (typing || event.metaKey || event.ctrlKey || event.altKey) {
         return;
@@ -1014,6 +1018,7 @@ function Shell({ user }: { user: User }) {
       >
         <Search size={16} />
         <input
+          className="w-full appearance-none bg-transparent text-inherit outline-none"
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -1063,7 +1068,19 @@ function Shell({ user }: { user: User }) {
           ))}
         </div>
       ) : null}
-      <Link to="/app/emails" className="side-inbox" title="Inbox" aria-label="Inbox">
+      <button
+        type="button"
+        className="side-inbox"
+        title="Inbox"
+        aria-label="Inbox"
+        aria-expanded={notifyOpen}
+        onClick={() => {
+          setNotifyOpen((open) => !open);
+          if (compact) {
+            setMenuOpen(false);
+          }
+        }}
+      >
         <span>
           <span className="side-text">Inbox</span>
           {failedEmails > 0 ? <i>{failedEmails}</i> : null}
@@ -1071,7 +1088,7 @@ function Shell({ user }: { user: User }) {
         <small className="side-text">
           {overview.data?.pendingEmails ?? 0} vo fronte · {failedEmails} zlyhaných
         </small>
-      </Link>
+      </button>
       <nav className="side-nav" aria-label="Hlavná navigácia">
         <NavLink to="/app" end title="Prehľad" aria-label="Prehľad">
           <LayoutDashboard size={18} />
@@ -1173,6 +1190,11 @@ function Shell({ user }: { user: User }) {
             Hľadať
             <kbd>⌘K</kbd>
           </button>
+          <NotificationsMenu
+            open={notifyOpen}
+            onOpenChange={setNotifyOpen}
+            attention={(overview.data?.pendingEmails ?? 0) + failedEmails}
+          />
           <NavLink to="/app/settings" className="top-profile" title="Nastavenia" aria-label="Nastavenia profilu">
             <span className="avatar">{initials}</span>
           </NavLink>
@@ -1244,6 +1266,7 @@ function CommandMenu({
         onClick={(event) => event.stopPropagation()}
       >
         <input
+          className="w-full appearance-none"
           autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}

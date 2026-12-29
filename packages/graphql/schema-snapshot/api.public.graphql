@@ -1,6 +1,6 @@
 # Pulsewatch public GraphQL API (web → api)
 # Transport: POST /graphql, subscriptions on WS /graphql (graphql-ws)
-# Auth: session cookie + x-csrf-token, or Authorization Bearer
+# Auth: session cookie + x-csrf-token
 
 scalar DateTime
 scalar JSON

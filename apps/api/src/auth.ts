@@ -4,7 +4,7 @@ import type { User, UserRole } from "@pulsewatch/db";
 import { CSRF_HEADER } from "@pulsewatch/shared";
 import { PrismaService } from "./prisma.service";
 import { hashToken } from "./crypto";
-import { clientAgent, clientIp, isProduction, safeEqual } from "./security";
+import { clientAgent, clientIp, isAllowedOrigin, isProduction, safeEqual } from "./security";
 
 export const SESSION_COOKIE = "pw_session";
 export const CSRF_COOKIE = "pw_csrf";
@@ -123,10 +123,22 @@ export function readCookie(req: Request, name: string): string | undefined {
   for (const part of header.split(";")) {
     const [rawKey, ...rest] = part.trim().split("=");
     if (rawKey === name) {
-      return decodeURIComponent(rest.join("="));
+      try {
+        return decodeURIComponent(rest.join("="));
+      } catch {
+        return undefined;
+      }
     }
   }
   return undefined;
+}
+
+export function assertSubscriptionOrigin(req: Request | undefined): void {
+  const raw = req?.headers?.origin;
+  const origin = Array.isArray(raw) ? raw[0] : raw;
+  if (!isAllowedOrigin(origin)) {
+    throw graphqlError("FORBIDDEN", "WebSocket origin is not allowed");
+  }
 }
 
 export function publicUser(user: User): {

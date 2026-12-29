@@ -19,13 +19,20 @@ export function encryptSecret(plain: string): string {
 }
 
 export function decryptSecret(payload: string): string {
-  const buffer = Buffer.from(payload, "base64");
-  const iv = buffer.subarray(0, IV_LENGTH);
-  const tag = buffer.subarray(IV_LENGTH, IV_LENGTH + 16);
-  const encrypted = buffer.subarray(IV_LENGTH + 16);
-  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+  try {
+    const buffer = Buffer.from(payload, "base64");
+    if (buffer.length < IV_LENGTH + 16 + 1) {
+      throw new Error("SECRET_DECRYPT_FAILED");
+    }
+    const iv = buffer.subarray(0, IV_LENGTH);
+    const tag = buffer.subarray(IV_LENGTH, IV_LENGTH + 16);
+    const encrypted = buffer.subarray(IV_LENGTH + 16);
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+  } catch {
+    throw new Error("SECRET_DECRYPT_FAILED");
+  }
 }
 
 export function hashToken(token: string): string {

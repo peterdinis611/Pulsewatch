@@ -1,6 +1,7 @@
 import type { INestApplication } from "@nestjs/common";
 import { SERVICE_TOKEN_HEADER } from "@pulsewatch/shared";
 import { graphql } from "graphql";
+import { assertSafeGraphqlDocument } from "./graphql-guard";
 import express, { type Request, type Response } from "express";
 import { createInternalRoot } from "./internal-schema";
 import { PrismaService } from "./prisma.service";
@@ -30,6 +31,15 @@ export function mountInternalGraphql(app: INestApplication): void {
     if (!body.query) {
       res.status(400).json({
         errors: [{ message: "Missing query", extensions: { code: "BAD_USER_INPUT" } }],
+      });
+      return;
+    }
+
+    try {
+      assertSafeGraphqlDocument(schema, body.query);
+    } catch {
+      res.status(400).json({
+        errors: [{ message: "Query is not allowed", extensions: { code: "BAD_USER_INPUT" } }],
       });
       return;
     }

@@ -52,6 +52,7 @@ function DocsNav({
       <label className="docs-search">
         <span className="sr-only">Hľadať v dokumentácii</span>
         <input
+          className="w-full appearance-none"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           placeholder="Hľadať v dokumentácii"
@@ -165,7 +166,7 @@ export function DocsApp() {
   const next = index >= 0 ? docsPages[index + 1] : undefined;
 
   return (
-    <div className="docs-app">
+    <div className="docs-app min-h-screen">
       {compact ? null : (
         <aside className="docs-side">
           <DocsNav query={query} onQuery={setQuery} hits={hits} />

@@ -47,8 +47,8 @@ export function WorkersPage() {
   const inflight = all.reduce((sum, worker) => sum + worker.inFlight, 0);
 
   return (
-    <div className="page-pad">
-      <div className="catalog-head">
+    <div className="page-pad mx-auto w-full">
+      <div className="catalog-head flex items-end justify-between gap-4">
         <div>
           <p className="kicker">Kapacita</p>
           <h1 {...stylex.props(ui.h2)}>Workery</h1>
@@ -73,7 +73,7 @@ export function WorkersPage() {
           <strong>{Math.max(0, capacity - inflight)}</strong>
         </article>
       </div>
-      <div className="filter-bar cols-2">
+      <div className="filter-bar cols-2 grid gap-2.5">
         <TextInput placeholder="Hľadať inštanciu alebo hostname" value={search} onChange={(event) => setSearch(event.target.value)} />
         <Select aria-label="Stav workera" value={alive} onChange={(event) => setAlive(event.target.value)}>
           <option value="">Všetky</option>
@@ -81,7 +81,7 @@ export function WorkersPage() {
           <option value="stale">Stíchnuté</option>
         </Select>
       </div>
-      <div className="card-grid">
+      <div className="card-grid grid gap-4">
         {list.map((worker) => (
           <Link key={worker.id} to={`/app/workers/${worker.id}`} className={`ops-card ${worker.alive ? "tint-mint" : "tint-peach"}`} data-icon-trigger>
             <div className="monitor-card-top">
@@ -135,7 +135,7 @@ export function WorkerDetailPage() {
   }
   if (!worker.data) {
     return (
-      <div className="page-pad">
+      <div className="page-pad mx-auto w-full">
         <EmptyState title="Worker sa nenašiel" copy="Táto inštancia už nie je v zozname, alebo má iné ID." />
       </div>
     );
@@ -143,11 +143,11 @@ export function WorkerDetailPage() {
 
   const item = worker.data;
   return (
-    <div className="page-pad">
+    <div className="page-pad mx-auto w-full">
       <p className="kicker">
         <Link to="/app/workers">Workery</Link>
       </p>
-      <div className="catalog-head">
+      <div className="catalog-head flex items-end justify-between gap-4">
         <div>
           <h1 {...stylex.props(ui.h2)}>{item.instanceId}</h1>
           <p {...stylex.props(ui.muted)}>

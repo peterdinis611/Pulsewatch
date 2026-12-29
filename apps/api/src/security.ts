@@ -53,7 +53,69 @@ export function applySecurityHeaders(_req: Request, res: Response, next: NextFun
 }
 
 export function clientIp(req: Request): string {
-  return req.ip ?? req.socket.remoteAddress ?? "unknown";
+  if (trustProxyEnabled()) {
+    return req.ip ?? req.socket.remoteAddress ?? "unknown";
+  }
+  return req.socket.remoteAddress ?? "unknown";
+}
+
+export function trustProxyEnabled(): boolean {
+  const raw = process.env["TRUST_PROXY"]?.trim();
+  return Boolean(raw && raw !== "false" && raw !== "0");
+}
+
+export function allowedOrigins(): string[] {
+  const extra = process.env["PUBLIC_WEB_ORIGIN"]
+    ?.split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    ...(extra ?? []),
+  ];
+}
+
+export function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) {
+    return false;
+  }
+  return allowedOrigins().includes(origin);
+}
+
+export function normalizeEmail(raw: string): string | null {
+  const normalized = raw.normalize("NFKC").trim().toLowerCase();
+  if (normalized.length < 3 || normalized.length > 254) {
+    return null;
+  }
+  for (const char of normalized) {
+    const code = char.charCodeAt(0);
+    if (code < 33 || code > 126) {
+      return null;
+    }
+  }
+  const at = normalized.indexOf("@");
+  if (at < 1 || at !== normalized.lastIndexOf("@") || at === normalized.length - 1) {
+    return null;
+  }
+  const local = normalized.slice(0, at);
+  const domain = normalized.slice(at + 1);
+  if (!local || !domain.includes(".") || domain.startsWith(".") || domain.endsWith(".") || domain.includes("..")) {
+    return null;
+  }
+  return normalized;
+}
+
+export function normalizeDisplayName(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "")
+    .trim()
+    .replace(/\s+/g, " ");
 }
 
 export function clientAgent(req: Request): string | null {

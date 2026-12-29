@@ -1,5 +1,10 @@
 import * as stylex from "@stylexjs/stylex";
+import { Check, ChevronDown } from "pulsoicon-react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+
+export function cx(...parts: Array<string | false | null | undefined>): string {
+  return parts.filter(Boolean).join(" ");
+}
 
 export const ui = stylex.create({
   page: {
@@ -81,12 +86,36 @@ export const ui = stylex.create({
     fontWeight: 650,
   },
   input: {
+    width: "100%",
+    minHeight: 48,
     borderRadius: 16,
     borderWidth: 0,
     padding: "0.82rem 0.95rem",
     backgroundColor: "var(--field)",
     color: "var(--ink)",
     outline: "none",
+    appearance: "none",
+    ":focus-visible": {
+      outline: "2px solid var(--accent)",
+      outlineOffset: 2,
+    },
+  },
+  select: {
+    paddingRight: "2.4rem",
+    cursor: "pointer",
+  },
+  selectWrap: {
+    position: "relative",
+    display: "block",
+    width: "100%",
+  },
+  selectIcon: {
+    position: "absolute",
+    right: 12,
+    top: "50%",
+    transform: "translateY(-50%)",
+    pointerEvents: "none",
+    color: "var(--muted)",
   },
   error: {
     color: "var(--down)",
@@ -120,22 +149,25 @@ export function Button({
   busy = false,
   children,
   disabled,
+  className,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: "primary" | "ghost" | "danger" | "dark";
   busy?: boolean;
 }) {
+  const styled = stylex.props(
+    ui.button,
+    tone === "ghost" ? ui.buttonGhost : null,
+    tone === "danger" ? ui.buttonDanger : null,
+    tone === "dark" ? ui.buttonDark : null,
+  );
   return (
     <button
       {...props}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      {...stylex.props(
-        ui.button,
-        tone === "ghost" ? ui.buttonGhost : null,
-        tone === "danger" ? ui.buttonDanger : null,
-        tone === "dark" ? ui.buttonDark : null,
-      )}
+      {...styled}
+      className={cx(styled.className, "inline-flex items-center justify-center", className)}
     >
       {busy ? <span className="btn-spinner" aria-hidden="true" /> : null}
       {children}
@@ -144,20 +176,57 @@ export function Button({
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const field = stylex.props(ui.field);
   return (
-    <label {...stylex.props(ui.field)}>
+    <label {...field} className={cx(field.className, "grid gap-1.5")}>
       <span {...stylex.props(ui.label)}>{label}</span>
       {children}
     </label>
   );
 }
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} {...stylex.props(ui.input)} />;
+export function TextInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  const styled = stylex.props(ui.input);
+  return <input {...props} {...styled} className={cx(styled.className, "w-full", className)} />;
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} {...stylex.props(ui.input)} />;
+export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  const wrap = stylex.props(ui.selectWrap);
+  const styled = stylex.props(ui.input, ui.select);
+  return (
+    <span {...wrap} className={cx(wrap.className, "relative block w-full")}>
+      <select {...props} {...styled} className={cx(styled.className, "w-full cursor-pointer appearance-none pr-10", className)}>
+        {children}
+      </select>
+      <span {...stylex.props(ui.selectIcon)} aria-hidden="true">
+        <ChevronDown size={16} />
+      </span>
+    </span>
+  );
+}
+
+export function Checkbox({
+  label,
+  className,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  return (
+    <label className={cx("inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-ink", className)}>
+      <span className="relative inline-grid size-5 place-items-center">
+        <input {...props} type="checkbox" className="peer sr-only" />
+        <span
+          className="size-5 rounded-md border border-line bg-field peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
+          aria-hidden="true"
+        />
+        <Check
+          size={12}
+          className="pointer-events-none absolute text-white opacity-0 peer-checked:opacity-100"
+          aria-hidden="true"
+        />
+      </span>
+      {label}
+    </label>
+  );
 }
 
 export function StatusPill({ status }: { status: string }) {

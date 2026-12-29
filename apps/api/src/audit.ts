@@ -1,5 +1,6 @@
 import type { User, UserRole } from "@pulsewatch/db";
 import type { PrismaService } from "./prisma.service";
+import { sanitizeJson } from "./json-safe";
 
 export async function writeAudit(
   prisma: PrismaService,
@@ -84,7 +85,7 @@ function parseMetadata(metadataJson: string | null): Record<string, unknown> {
     return {};
   }
   try {
-    const parsed: unknown = JSON.parse(metadataJson);
+    const parsed = sanitizeJson(JSON.parse(metadataJson));
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }

@@ -42,12 +42,26 @@ export async function gql<T>(query: string, variables?: Record<string, unknown>)
     headers,
     body: JSON.stringify({ query, variables }),
   });
-  const payload = (await response.json()) as {
+  let payload: {
     data?: T;
     errors?: Array<{ message: string; extensions?: { code?: string } }>;
   };
+  try {
+    payload = (await response.json()) as typeof payload;
+  } catch {
+    throw new ApiError(
+      response.status >= 500 ? "Server momentálne neodpovedá." : "Neplatná odpoveď servera.",
+      response.status >= 500 ? "INTERNAL" : "UNKNOWN",
+    );
+  }
   if (payload.errors?.[0]) {
     throw new ApiError(payload.errors[0].message, payload.errors[0].extensions?.code ?? "UNKNOWN");
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      response.status >= 500 ? "Server momentálne neodpovedá." : "Požiadavka zlyhala.",
+      response.status >= 500 ? "INTERNAL" : "UNKNOWN",
+    );
   }
   if (!payload.data) {
     throw new ApiError("Empty GraphQL response", "UNKNOWN");

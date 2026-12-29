@@ -18,7 +18,7 @@ import {
 import { hashToken, randomToken } from "./crypto";
 import { consumeRateLimit } from "./rate-limit";
 import { actorFromMetadata, auditSummary, writeAudit } from "./audit";
-import { clientAgent, clientIp, registrationOpen } from "./security";
+import { clientAgent, clientIp, normalizeDisplayName, normalizeEmail, registrationOpen } from "./security";
 
 @Resolver("Monitor")
 export class PublicResolvers {
@@ -305,10 +305,16 @@ export class PublicResolvers {
     if (password.length > 128) {
       throw graphqlError("UNAUTHENTICATED", "Invalid email or password");
     }
-    const user = await this.prisma.client.user.findUnique({
-      where: { email: email.trim().toLowerCase() },
-    });
-    if (!user || !(await argon2.verify(user.passwordHash, password))) {
+    const normalized = normalizeEmail(email);
+    const user = normalized
+      ? await this.prisma.client.user.findUnique({
+          where: { email: normalized },
+        })
+      : null;
+    const passwordOk = user
+      ? await argon2.verify(user.passwordHash, password)
+      : await dummyPasswordCheck(password);
+    if (!user || !passwordOk) {
       throw graphqlError("UNAUTHENTICATED", "Invalid email or password");
     }
     const token = randomToken();
@@ -349,8 +355,8 @@ export class PublicResolvers {
     if (!registrationOpen(userCount)) {
       throw graphqlError("FORBIDDEN", "Registrácia je zatvorená. Účet ti pridá admin v tíme.");
     }
-    const normalized = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+    const normalized = normalizeEmail(email);
+    if (!normalized) {
       throw graphqlError("BAD_USER_INPUT", "Zadaj platný e-mail.");
     }
     assertPassword(password);
@@ -389,7 +395,7 @@ export class PublicResolvers {
   async completeOnboarding(@Context() ctx: GqlContext, @Args("companyName") companyName: string) {
     const user = requireUser(ctx);
     requireCsrf(ctx);
-    const name = companyName.trim();
+    const name = normalizeDisplayName(companyName);
     if (name.length < 2 || name.length > 80) {
       throw graphqlError("BAD_USER_INPUT", "Názov firmy musí mať 2 až 80 znakov.");
     }
@@ -453,7 +459,7 @@ export class PublicResolvers {
   async updateProfile(@Context() ctx: GqlContext, @Args("displayName") displayName: string) {
     const user = requireUser(ctx);
     requireCsrf(ctx);
-    const name = displayName.trim().replace(/\s+/g, " ");
+    const name = normalizeDisplayName(displayName);
     if (name.length < 2 || name.length > 80) {
       throw graphqlError("BAD_USER_INPUT", "Meno musí mať 2 až 80 znakov.");
     }
@@ -501,7 +507,7 @@ export class PublicResolvers {
   async updateWorkspace(@Context() ctx: GqlContext, @Args("companyName") companyName: string) {
     const actor = requireAdmin(ctx);
     requireCsrf(ctx);
-    const name = companyName.trim();
+    const name = normalizeDisplayName(companyName);
     if (name.length < 2 || name.length > 80) {
       throw graphqlError("BAD_USER_INPUT", "Názov firmy musí mať 2 až 80 znakov.");
     }
@@ -673,8 +679,8 @@ export class PublicResolvers {
   ) {
     const actor = requireAdmin(ctx);
     requireCsrf(ctx);
-    const normalized = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+    const normalized = normalizeEmail(email);
+    if (!normalized) {
       throw graphqlError("BAD_USER_INPUT", "Zadaj platný e-mail.");
     }
     assertPassword(password);
@@ -800,6 +806,18 @@ function teamMember(user: {
     onboardingCompleted: user.onboardingCompletedAt != null,
     createdAt: user.createdAt,
   };
+}
+
+let dummyPasswordHash: string | null = null;
+
+async function dummyPasswordCheck(password: string): Promise<boolean> {
+  dummyPasswordHash ??= await argon2.hash("pulsewatch-dummy-password", { type: argon2.argon2id });
+  try {
+    await argon2.verify(dummyPasswordHash, password);
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 function assertPassword(password: string): void {

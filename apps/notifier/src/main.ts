@@ -2,6 +2,7 @@ import "reflect-metadata";
 import "dotenv/config";
 import { NestFactory } from "@nestjs/core";
 import { CORRELATION_HEADER, SERVICE_TOKEN_HEADER, createCorrelationId } from "@pulsewatch/shared";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { AppModule } from "./app.module";
 import { logger } from "./logger";
@@ -18,7 +19,7 @@ async function bootstrap(): Promise<void> {
 
     if (req.path === "/graphql") {
       const token = req.header(SERVICE_TOKEN_HEADER);
-      if (token !== expectedToken) {
+      if (!token || !safeEqual(token, expectedToken)) {
         res.status(401).json({
           errors: [{ message: "Invalid service token", extensions: { code: "UNAUTHENTICATED" } }],
         });
@@ -33,6 +34,12 @@ async function bootstrap(): Promise<void> {
   const port = Number(process.env["NOTIFIER_PORT"] ?? 3002);
   await app.listen(port);
   logger.info({ port }, "notifier listening");
+}
+
+function safeEqual(left: string, right: string): boolean {
+  const a = createHash("sha256").update(left).digest();
+  const b = createHash("sha256").update(right).digest();
+  return timingSafeEqual(a, b);
 }
 
 void bootstrap();

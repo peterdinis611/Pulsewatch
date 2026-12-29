@@ -219,8 +219,8 @@ export function SettingsPage({ user }: { user: User }) {
   }
 
   return (
-    <div className="page-pad settings-page">
-      <div className="catalog-head">
+    <div className="page-pad settings-page mx-auto w-full">
+      <div className="catalog-head flex items-end justify-between gap-4">
         <div>
           <p className="kicker">Profil</p>
           <h1 {...stylex.props(ui.h2)}>Nastavenia</h1>

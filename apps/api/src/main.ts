@@ -9,19 +9,23 @@ import { mountInternalGraphql } from "./internal-http";
 import { logger } from "./logger";
 import { PrismaService } from "./prisma.service";
 import { seedUsers } from "./seed";
-import { applySecurityHeaders, assertRuntimeSecrets } from "./security";
+import { applyHttpGuards, trustProxySetting } from "./http-guard";
+import { allowedOrigins, applySecurityHeaders, assertRuntimeSecrets } from "./security";
 
 async function bootstrap(): Promise<void> {
   assertRuntimeSecrets();
   const app = await NestFactory.create(AppModule, {
     cors: {
-      origin: ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173"],
+      origin: allowedOrigins(),
       credentials: true,
     },
     bodyParser: true,
   });
   app.enableShutdownHooks();
+  const httpServer = app.getHttpAdapter().getInstance() as { set: (key: string, value: unknown) => void };
+  httpServer.set("trust proxy", trustProxySetting());
   app.use(applySecurityHeaders);
+  app.use(applyHttpGuards);
   app.use(cookieParser());
   app.use(express.json({ limit: "100kb" }));
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -38,7 +42,11 @@ async function bootstrap(): Promise<void> {
   await seedUsers(prisma);
 
   const port = Number(process.env["API_PORT"] ?? 3000);
-  await app.listen(port);
+  const server = await app.listen(port);
+  server.maxHeadersCount = 100;
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 30_000;
+  server.keepAliveTimeout = 5_000;
   logger.info({ port }, "api listening");
 }
 

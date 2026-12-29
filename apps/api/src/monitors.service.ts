@@ -174,5 +174,5 @@ export class MonitorsService {
 }
 
 function uniqueEmails(emails: string[]): string[] {
-  return [...new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean))];
+  return [...new Set(emails.map((email) => email.normalize("NFKC").trim().toLowerCase()).filter(Boolean))];
 }

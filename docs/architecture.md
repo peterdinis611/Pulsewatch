@@ -71,7 +71,7 @@ Tri oddelené schémy, jedna knižnica kontraktov.
 
 | Schéma | Server | Klient | Endpoint | Auth |
 |---|---|---|---|---|
-| `api.public` | api | web | `POST /graphql`, `WS /graphql` | session cookie / Bearer JWT |
+| `api.public` | api | web | `POST /graphql`, `WS /graphql` | session cookie + CSRF |
 | `api.internal` | api | worker | `POST /internal/graphql` | `x-service-token` (prípadne mTLS) |
 | `notifier` | notifier | api | `POST /graphql` | `x-service-token` (prípadne mTLS) |
 
@@ -201,7 +201,11 @@ Transactional outbox:
 - Session: httpOnly cookie + CSRF token pre browser GraphQL; interné služby `x-service-token`.
 - Verejná registrácia je otvorená len keď ešte nie je žiadny účet, alebo keď je `ALLOW_OPEN_REGISTER=true`. Ďalších ľudí pridáva admin.
 - CSRF a service token sa porovnávajú v konštantnom čase. Mutácie vrátane logout vyžadujú CSRF.
-- Rate limit: `login`, `register`, `changePassword`, `POST /heartbeat/:token`.
+- Rate limit: `login`, `register`, `changePassword`, `POST /heartbeat/:token`. GraphQL aliasy citlivých mutácií sú zakázané, limity počítajú každé volanie resolvera.
+- Rate limit používa socket adresu. `X-Forwarded-For` sa berie len keď je `TRUST_PROXY` nastavené na dôveryhodný hop.
+- E-maily sa NFKC-normalizujú a musia byť ASCII. Podobne vyzerajúce Unicode mená sa nesmú zliať do jedného účtu.
+- GraphQL WebSocket kontroluje `Origin` a vyžaduje prihlásenú session.
+- API beží na HTTP/1.1 s limitmi hlavičiek a času požiadavky. Cache-Control je `no-store`.
 - API posiela bezpečnostné hlavičky (`nosniff`, `DENY` frame, `no-referrer`). V produkcii musia byť nastavené unikátne `SERVICE_TOKEN` a `ENCRYPTION_KEY`.
 - Citlivé HTTP hlavičky: AES-256-GCM, kľúč `ENCRYPTION_KEY`. V GraphQL sa hodnoty citlivých hlavičiek nevracajú v plaintext, len názov a príznak `sensitive`.
 - Štruktúrované logy (JSON), `correlationId` naprieč službami.

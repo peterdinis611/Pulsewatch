@@ -15,7 +15,7 @@ import {
   UPDATE_MONITOR,
 } from "./queries";
 import type { HeaderDraft, Monitor, MonitorDetail, MonitorStatus, MonitorType, PageInfo, User } from "./types";
-import { Button, Field, Gauge, Select, StatusPill, TextInput, ui } from "./ui";
+import { Button, Checkbox, Field, Gauge, Select, StatusPill, TextInput, ui } from "./ui";
 import { EmptyState, ErrorState, LoadingBlock, Pager } from "./feedback";
 import { copyText, errorMessage, notify } from "./toast";
 
@@ -71,8 +71,8 @@ export function MonitorsPage() {
   });
 
   return (
-    <div className="page-pad">
-      <div className="catalog-head">
+    <div className="page-pad mx-auto w-full">
+      <div className="catalog-head flex items-end justify-between gap-4">
         <div>
           <p className="kicker">Katalóg</p>
           <h1 {...stylex.props(ui.h2)}>Monitory</h1>
@@ -85,7 +85,7 @@ export function MonitorsPage() {
           </Link>
         ) : null}
       </div>
-      <div className="filter-bar cols-3">
+      <div className="filter-bar cols-3 grid gap-2.5">
         <TextInput
           placeholder="Hľadať podľa názvu"
           value={search}
@@ -125,7 +125,7 @@ export function MonitorsPage() {
         </Select>
       </div>
       {monitors.isLoading && !monitors.data ? <LoadingBlock label="Načítavam monitory" /> : null}
-      <div className="card-grid">
+      <div className="card-grid grid gap-4">
         {(monitors.data?.items ?? []).map((monitor) => (
           <article
             key={monitor.id}
@@ -238,7 +238,7 @@ export function MonitorDetailPage() {
   const latency = latencyStats(data.latencySeries);
 
   return (
-    <div className="page-pad">
+    <div className="page-pad mx-auto w-full">
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div>
           <p className="kicker">
@@ -353,7 +353,7 @@ export function MonitorDetailPage() {
             <svg viewBox="0 0 600 160" width="100%" height="160" role="img" aria-label="Graf odozvy">
               <polyline
                 fill="none"
-                stroke="#ff6a2a"
+                stroke="#e8752a"
                 strokeWidth="3"
                 points={points
                   .map((point, index) => {
@@ -650,7 +650,7 @@ export function MonitorFormPage() {
   };
 
   return (
-    <div className="page-pad">
+    <div className="page-pad mx-auto w-full">
       <form
         onSubmit={async (event) => {
           event.preventDefault();
@@ -682,7 +682,7 @@ export function MonitorFormPage() {
           <Link to="/app/monitors">Monitory</Link>
         </p>
         <h1 {...stylex.props(ui.h2)}>{id ? "Upraviť monitor" : "Nový monitor"}</h1>
-        <div className="form-grid" style={{ marginTop: 18 }}>
+        <div className="form-grid grid gap-4" style={{ marginTop: 18 }}>
           <article {...stylex.props(ui.card)}>
             <div {...stylex.props(ui.grid)}>
               <p className="kicker">Základ</p>
@@ -838,20 +838,17 @@ export function MonitorFormPage() {
                       setHeaders(headers.map((item, itemIndex) => (itemIndex === index ? { ...item, value: e.target.value } : item)))
                     }
                   />
-                  <label className="chip">
-                    <input
-                      type="checkbox"
-                      checked={header.sensitive}
-                      onChange={(e) =>
-                        setHeaders(
-                          headers.map((item, itemIndex) =>
-                            itemIndex === index ? { ...item, sensitive: e.target.checked } : item,
-                          ),
-                        )
-                      }
-                    />
-                    citlivá
-                  </label>
+                  <Checkbox
+                    label="citlivá"
+                    checked={header.sensitive}
+                    onChange={(e) =>
+                      setHeaders(
+                        headers.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, sensitive: e.target.checked } : item,
+                        ),
+                      )
+                    }
+                  />
                   <Button type="button" tone="ghost" onClick={() => setHeaders(headers.filter((_, itemIndex) => itemIndex !== index))}>
                     <Trash2 size={16} />
                   </Button>

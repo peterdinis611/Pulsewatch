@@ -59,15 +59,15 @@ export function IncidentsPage() {
   });
 
   return (
-    <div className="page-pad">
-      <div className="catalog-head">
+    <div className="page-pad mx-auto w-full">
+      <div className="catalog-head flex items-end justify-between gap-4">
         <div>
           <p className="kicker">Výpadky</p>
           <h1 {...stylex.props(ui.h2)}>Incidenty</h1>
           <p {...stylex.props(ui.muted)}>Otvorené aj uzavreté výpadky s príčinou, trvaním a väzbou na monitor.</p>
         </div>
       </div>
-      <div className="filter-bar cols-2">
+      <div className="filter-bar cols-2 grid gap-2.5">
         <TextInput
           placeholder="Hľadať príčinu alebo monitor"
           value={search}
@@ -91,7 +91,7 @@ export function IncidentsPage() {
       </div>
       {query.isLoading && !query.data ? <LoadingBlock label="Načítavam incidenty" /> : null}
       {query.error ? <ErrorState message={query.error.message} onRetry={() => void query.refetch()} /> : null}
-      <div className="card-grid">
+      <div className="card-grid grid gap-4">
         {(query.data?.items ?? []).map((incident) => (
           <Link key={incident.id} to={`/app/incidents/${incident.id}`} className="ops-link">
             <article className={`ops-card ${incident.status === "OPEN" ? "tint-peach" : "tint-mint"}`} data-icon-trigger>
@@ -138,14 +138,14 @@ export function IncidentDetailPage() {
   }
   if (!query.data) {
     return (
-      <div className="page-pad">
+      <div className="page-pad mx-auto w-full">
         <EmptyState title="Incident sa nenašiel" copy="Tento výpadok neexistuje alebo patrí zmazanému monitoru." />
       </div>
     );
   }
   const incident = query.data;
   return (
-    <div className="page-pad">
+    <div className="page-pad mx-auto w-full">
       <p className="kicker">
         <Link to="/app/incidents">Incidenty</Link>
       </p>
@@ -222,15 +222,15 @@ export function EmailsPage() {
   });
 
   return (
-    <div className="page-pad">
-      <div className="catalog-head">
+    <div className="page-pad mx-auto w-full">
+      <div className="catalog-head flex items-end justify-between gap-4">
         <div>
           <p className="kicker">Doručovanie</p>
           <h1 {...stylex.props(ui.h2)}>E-maily</h1>
           <p {...stylex.props(ui.muted)}>Fronta, pokusy, chyby a čas odoslania ku každému príjemcovi.</p>
         </div>
       </div>
-      <div className="filter-bar cols-3">
+      <div className="filter-bar cols-3 grid gap-2.5">
         <TextInput
           placeholder="Monitor, príjemca alebo kľúč"
           value={search}
@@ -272,7 +272,7 @@ export function EmailsPage() {
       </div>
       {query.isLoading && !query.data ? <LoadingBlock label="Načítavam e-maily" /> : null}
       {query.error ? <ErrorState message={query.error.message} onRetry={() => void query.refetch()} /> : null}
-      <div className="card-grid">
+      <div className="card-grid grid gap-4">
         {(query.data?.items ?? []).map((item) => (
           <Link key={item.id} to={`/app/emails/${item.id}`} className="ops-link">
             <article
@@ -333,7 +333,7 @@ export function EmailDetailPage() {
   }
   if (!query.data) {
     return (
-      <div className="page-pad">
+      <div className="page-pad mx-auto w-full">
         <EmptyState title="E-mail sa nenašiel" copy="Táto notifikácia v outboxe neexistuje." />
       </div>
     );
@@ -345,7 +345,7 @@ export function EmailDetailPage() {
   const duplicateCount = item.deliveries.filter((delivery) => delivery.status === "DUPLICATE").length;
   const remainingAttempts = Math.max(0, item.maxAttempts - item.attemptCount);
   return (
-    <div className="page-pad">
+    <div className="page-pad mx-auto w-full">
       <p className="kicker">
         <Link to="/app/emails">E-maily</Link>
       </p>

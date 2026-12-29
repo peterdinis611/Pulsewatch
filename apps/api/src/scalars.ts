@@ -1,4 +1,5 @@
 import { GraphQLScalarType, Kind } from "graphql";
+import { sanitizeJson } from "./json-safe";
 
 export const dateTimeScalar = new GraphQLScalarType({
   name: "DateTime",
@@ -28,9 +29,9 @@ export const dateTimeScalar = new GraphQLScalarType({
 export const jsonScalar = new GraphQLScalarType({
   name: "JSON",
   serialize(value: unknown): unknown {
-    return value;
+    return sanitizeJson(value);
   },
   parseValue(value: unknown): unknown {
-    return value;
+    return sanitizeJson(value);
   },
 });
