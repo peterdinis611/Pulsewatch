@@ -31,6 +31,8 @@ import {
   Wifi,
   X,
 } from "pulsoicon-react";
+import { useHotkeys } from "@tanstack/react-hotkeys";
+import { useDebouncedValue, useThrottledCallback } from "@tanstack/react-pacer";
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import * as stylex from "@stylexjs/stylex";
@@ -43,6 +45,7 @@ import { Sheet } from "./Sheet";
 import { ErrorState, LoadingBlock, MissPulse, RouteFallback, Spinner } from "./feedback";
 import { ProfileChip, profileInitials } from "./Profile";
 import { NotificationsMenu } from "./NotificationsMenu";
+import { CommandPalette } from "./CommandPalette";
 import {
   LOGIN_MUTATION,
   LOGOUT_MUTATION,
@@ -97,12 +100,15 @@ function useMe() {
 
 function useLiveInvalidation(enabled: boolean) {
   const client = useQueryClient();
+  const refresh = useThrottledCallback(() => {
+    void client.invalidateQueries();
+  }, { wait: 900 });
   useEffect(() => {
     if (!enabled) {
       return;
     }
     return subscribeLiveUpdates((event: LiveEvent) => {
-      void client.invalidateQueries();
+      refresh();
       if (event.kind === "status" && (event.status === "DOWN" || event.status === "UP")) {
         notify[event.status === "DOWN" ? "error" : "success"](
           event.status === "DOWN" ? "Monitor spadol" : "Monitor je znova hore",
@@ -115,7 +121,7 @@ function useLiveInvalidation(enabled: boolean) {
         );
       }
     });
-  }, [client, enabled]);
+  }, [client, enabled, refresh]);
 }
 
 function useClock() {
@@ -857,9 +863,10 @@ function Shell({ user }: { user: User }) {
     refetchInterval: 8000,
   });
   const initials = profileInitials(user);
+  const [debouncedSearch] = useDebouncedValue(search, { wait: 180 });
   const hits = useMemo(
-    () => (search.trim() ? fuzzySearch(monitors.data ?? [], search, ["name", "type", "target", "status"], 5) : []),
-    [monitors.data, search],
+    () => (debouncedSearch.trim() ? fuzzySearch(monitors.data ?? [], debouncedSearch, ["name", "type", "target", "status"], 5) : []),
+    [debouncedSearch, monitors.data],
   );
   const crumb = location.pathname.startsWith("/app/monitors")
     ? "Monitory"
@@ -913,66 +920,65 @@ function Shell({ user }: { user: User }) {
     return () => window.removeEventListener("pw-side", sync);
   }, []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setCommandOpen((open) => !open);
-        return;
-      }
-      if (event.key === "Escape") {
-        setCommandOpen(false);
-        setNotifyOpen(false);
-      }
-      if (typing || event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
-      if (event.key === "[") {
-        if (!compact) {
-          event.preventDefault();
-          setSideCollapsed((collapsed) => !collapsed);
-        }
-        return;
-      }
-      if (event.key === "/") {
-        event.preventDefault();
-        if (compact) {
-          setMenuOpen(true);
-          window.setTimeout(() => {
-            document.querySelector<HTMLInputElement>(".sheet-side .side-search input")?.focus();
-          }, 40);
-          return;
-        }
-        if (sideCollapsed) {
-          setSideCollapsed(false);
-          window.setTimeout(() => {
-            document.querySelector<HTMLInputElement>(".app-side .side-search input")?.focus();
-          }, 40);
-          return;
-        }
-        document.querySelector<HTMLInputElement>(".side-search input")?.focus();
-      }
-      const jumps: Record<string, string> = {
-        "1": "/app",
-        "2": "/app/monitors",
-        "3": "/app/incidents",
-        "4": "/app/emails",
-        "5": "/app/workers",
-        "6": "/docs",
-        "7": "/app/team",
-        "8": "/app/audit",
-        "9": "/app/settings",
-      };
-      const next = jumps[event.key];
-      if (next) {
-        navigate(next);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [compact, navigate, sideCollapsed]);
+  const focusSearch = () => {
+    if (compact) {
+      setMenuOpen(true);
+      window.setTimeout(() => {
+        document.querySelector<HTMLInputElement>(".sheet-side .side-search input")?.focus();
+      }, 40);
+      return;
+    }
+    if (sideCollapsed) {
+      setSideCollapsed(false);
+      window.setTimeout(() => {
+        document.querySelector<HTMLInputElement>(".app-side .side-search input")?.focus();
+      }, 40);
+      return;
+    }
+    document.querySelector<HTMLInputElement>(".side-search input")?.focus();
+  };
+
+  useHotkeys(
+    [
+      {
+        hotkey: "Mod+K",
+        callback: () => setCommandOpen((open) => !open),
+        options: { ignoreInputs: false },
+      },
+      {
+        hotkey: "Escape",
+        callback: () => {
+          setCommandOpen(false);
+          setNotifyOpen(false);
+        },
+        options: { ignoreInputs: false, enabled: commandOpen || notifyOpen },
+      },
+      {
+        hotkey: "[",
+        callback: () => {
+          if (!compact) {
+            setSideCollapsed((collapsed) => !collapsed);
+          }
+        },
+        options: { enabled: !commandOpen },
+      },
+      {
+        hotkey: "/",
+        callback: focusSearch,
+        options: { enabled: !commandOpen },
+      },
+      { hotkey: "1", callback: () => navigate("/app"), options: { enabled: !commandOpen } },
+      { hotkey: "2", callback: () => navigate("/app/monitors"), options: { enabled: !commandOpen } },
+      { hotkey: "3", callback: () => navigate("/app/incidents"), options: { enabled: !commandOpen } },
+      { hotkey: "4", callback: () => navigate("/app/emails"), options: { enabled: !commandOpen } },
+      { hotkey: "5", callback: () => navigate("/app/workers"), options: { enabled: !commandOpen } },
+      { hotkey: "6", callback: () => navigate("/docs"), options: { enabled: !commandOpen } },
+      { hotkey: "7", callback: () => navigate("/app/team"), options: { enabled: !commandOpen } },
+      { hotkey: "8", callback: () => navigate("/app/audit"), options: { enabled: !commandOpen } },
+      { hotkey: "9", callback: () => navigate("/app/settings"), options: { enabled: !commandOpen } },
+    ],
+    { preventDefault: true },
+  );
 
   async function logout() {
     try {
@@ -1207,87 +1213,22 @@ function Shell({ user }: { user: User }) {
         </main>
       </div>
       {commandOpen ? (
-        <CommandMenu
+        <CommandPalette
           monitors={monitors.data ?? []}
           onClose={() => setCommandOpen(false)}
           onGo={(to) => {
             setCommandOpen(false);
             navigate(to);
           }}
+          onLogout={() => void logout()}
+          onOpenInbox={() => setNotifyOpen(true)}
+          onToggleSidebar={() => {
+            if (!compact) {
+              setSideCollapsed((collapsed) => !collapsed);
+            }
+          }}
         />
       ) : null}
-    </div>
-  );
-}
-
-function CommandMenu({
-  monitors,
-  onClose,
-  onGo,
-}: {
-  monitors: Monitor[];
-  onClose: () => void;
-  onGo: (to: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const items = useMemo(() => {
-    const pages = [
-      { label: "Prehľad", to: "/app", hint: "1", keywords: "dashboard pulse mapa overview" },
-      { label: "Monitory", to: "/app/monitors", hint: "2", keywords: "katalóg zoznam http ssl" },
-      { label: "Nový monitor", to: "/app/monitors/new", hint: "CRUD", keywords: "pridať vytvoriť" },
-      { label: "Výpadky", to: "/app/incidents", hint: "3", keywords: "incidenty downtime" },
-      { label: "E-maily", to: "/app/emails", hint: "4", keywords: "notifikácie inbox" },
-      { label: "Workery", to: "/app/workers", hint: "5", keywords: "checker heartbeat" },
-      { label: "Dokumentácia", to: "/docs", hint: "6", keywords: "docs návod" },
-      { label: "Tím", to: "/app/team", hint: "7", keywords: "ľudia členovia role" },
-      { label: "Audit", to: "/app/audit", hint: "8", keywords: "log zmeny kto kedy" },
-      { label: "Nastavenia", to: "/app/settings", hint: "9", keywords: "profil heslo firma téma" },
-    ];
-    const monitorItems = monitors.map((monitor) => ({
-      label: monitor.name,
-      to: `/app/monitors/${monitor.id}`,
-      hint: monitor.status,
-      keywords: `${monitor.type} ${monitor.target} ${monitor.status}`,
-    }));
-    const catalog = [...pages, ...monitorItems];
-    if (!query.trim()) {
-      return catalog.slice(0, 10);
-    }
-    return fuzzySearch(catalog, query, ["label", "hint", "keywords"], 10);
-  }, [monitors, query]);
-
-  return (
-    <div className="command-overlay" role="presentation" onClick={onClose}>
-      <div
-        className="command-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Príkazy"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <input
-          className="w-full appearance-none"
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Kam ísť alebo ktorý monitor otvoriť"
-          aria-label="Hľadať príkaz"
-        />
-        <div className="command-list">
-          {items.length === 0 ? (
-            <p className="miss-inline">
-              <MissPulse compact />
-              Nič sa nenašlo.
-            </p>
-          ) : null}
-          {items.map((item) => (
-            <button key={item.to} type="button" onClick={() => onGo(item.to)}>
-              <span>{item.label}</span>
-              <small>{item.hint}</small>
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

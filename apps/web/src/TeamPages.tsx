@@ -1,5 +1,6 @@
+import { useDebouncedValue } from "@tanstack/react-pacer";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { gql } from "./api";
 import { EmptyState, ErrorState, LoadingBlock, Pager } from "./feedback";
@@ -13,6 +14,7 @@ import {
 } from "./queries";
 import { errorMessage, notify } from "./toast";
 import type { AuditLogEntry, PageInfo, TeamMember, User, UserRole } from "./types";
+import { DataTable, type DataColumn } from "./DataTable";
 import { Button, Field, Select, TextInput, ui } from "./ui";
 
 function formatWhen(value: string): string {
@@ -244,16 +246,17 @@ export function TeamPage() {
 
 export function AuditPage() {
   const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebouncedValue(search, { wait: 280 });
   const [action, setAction] = useState("");
   const [entity, setEntity] = useState("");
   const [page, setPage] = useState(1);
   const query = useQuery({
-    queryKey: ["audit", { search, action, entity, page }],
+    queryKey: ["audit", { search: debouncedSearch, action, entity, page }],
     queryFn: async () =>
       (
         await gql<{ auditLogs: { items: AuditLogEntry[]; page: PageInfo } }>(AUDIT_LOGS_QUERY, {
           filter: {
-            search: search || undefined,
+            search: debouncedSearch || undefined,
             action: action || undefined,
             entity: entity || undefined,
           },
@@ -263,6 +266,32 @@ export function AuditPage() {
       ).auditLogs,
     refetchInterval: 8000,
   });
+  const columns = useMemo<Array<DataColumn<AuditLogEntry>>>(
+    () => [
+      {
+        accessorKey: "createdAt",
+        header: "Kedy",
+        cell: ({ getValue }) => formatWhen(String(getValue())),
+      },
+      {
+        accessorKey: "actorEmail",
+        header: "Kto",
+        cell: ({ getValue }) => String(getValue() ?? "Neznámy účet"),
+      },
+      {
+        accessorKey: "action",
+        header: "Akcia",
+        cell: ({ getValue }) => ACTION_LABELS[String(getValue())] ?? String(getValue()),
+      },
+      { accessorKey: "summary", header: "Zhrnutie" },
+      {
+        accessorKey: "actorRole",
+        header: "Rola",
+        cell: ({ getValue }) => String(getValue() ?? "—"),
+      },
+    ],
+    [],
+  );
 
   return (
     <div className="page-pad mx-auto w-full">
@@ -318,32 +347,9 @@ export function AuditPage() {
       </div>
       {query.isLoading && !query.data ? <LoadingBlock label="Načítavam audit" /> : null}
       {query.error ? <ErrorState message={query.error.message} onRetry={() => void query.refetch()} /> : null}
-      <div className="card-grid grid gap-4">
-        {(query.data?.items ?? []).map((entry) => (
-          <article
-            key={entry.id}
-            className={`ops-card ${entry.entity === "monitor" ? "tint-mint" : entry.action.startsWith("team.") ? "tint-peach" : "tint-cyan"}`}
-            data-icon-trigger
-          >
-            <div className="monitor-card-top">
-              <p className="kicker">{ACTION_LABELS[entry.action] ?? entry.entity}</p>
-              <span className="role-pill viewer">{entry.actorRole ?? "—"}</span>
-            </div>
-            <h2>{entry.summary}</h2>
-            <p className="monitor-target">{entry.actorEmail ?? "Neznámy účet"}</p>
-            <dl className="monitor-meta">
-              <div>
-                <dt>Kedy</dt>
-                <dd>{formatWhen(entry.createdAt)}</dd>
-              </div>
-              <div>
-                <dt>Akcia</dt>
-                <dd>{entry.action}</dd>
-              </div>
-            </dl>
-          </article>
-        ))}
-      </div>
+      {query.data && query.data.items.length > 0 ? (
+        <DataTable data={query.data.items} columns={columns} empty="Žiadne záznamy" />
+      ) : null}
       {query.data?.items.length === 0 ? <EmptyState title="Žiadne záznamy" copy="Pri tomto filtri zatiaľ nič nie je." /> : null}
       {query.data ? (
         <Pager page={query.data.page.page} pageCount={query.data.page.pageCount} total={query.data.page.total} onPage={setPage} />

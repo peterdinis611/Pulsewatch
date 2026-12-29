@@ -1,11 +1,13 @@
+import { useDebouncedValue } from "@tanstack/react-pacer";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import * as stylex from "@stylexjs/stylex";
 import { gql } from "./api";
 import { EmptyState, ErrorState, LoadingBlock, Pager } from "./feedback";
 import { INCIDENT_QUERY, INCIDENTS_QUERY, NOTIFICATION_QUERY, NOTIFICATIONS_QUERY } from "./queries";
 import type { IncidentRecord, NotificationItem, PageInfo } from "./types";
+import { DataTable, type DataColumn } from "./DataTable";
 import { Button, Select, StatusPill, TextInput, ui } from "./ui";
 import { copyText } from "./toast";
 
@@ -42,21 +44,48 @@ function payloadText(value: unknown): string {
 }
 
 export function IncidentsPage() {
+  const navigate = useNavigate();
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebouncedValue(search, { wait: 280 });
   const [page, setPage] = useState(1);
   const query = useQuery({
-    queryKey: ["incidents", { status, search, page }],
+    queryKey: ["incidents", { status, search: debouncedSearch, page }],
     queryFn: async () =>
       (
         await gql<{ incidents: { items: IncidentRecord[]; page: PageInfo } }>(INCIDENTS_QUERY, {
-          filter: { status: status || undefined, search: search || undefined },
+          filter: { status: status || undefined, search: debouncedSearch || undefined },
           page,
           pageSize: 8,
         })
       ).incidents,
     refetchInterval: 8000,
   });
+  const columns = useMemo<Array<DataColumn<IncidentRecord>>>(
+    () => [
+      { accessorKey: "monitorName", header: "Monitor" },
+      { accessorKey: "cause", header: "Príčina" },
+      {
+        accessorKey: "status",
+        header: "Stav",
+        cell: ({ getValue }) => <StatusPill status={String(getValue())} />,
+      },
+      {
+        accessorKey: "startedAt",
+        header: "Začiatok",
+        cell: ({ getValue }) => formatWhenShort(String(getValue())),
+      },
+      {
+        accessorKey: "durationMs",
+        header: "Trvanie",
+        cell: ({ getValue }) => {
+          const value = getValue();
+          return typeof value === "number" ? `${Math.round(value / 1000)} s` : "stále otvorený";
+        },
+      },
+    ],
+    [],
+  );
 
   return (
     <div className="page-pad mx-auto w-full">
@@ -91,30 +120,14 @@ export function IncidentsPage() {
       </div>
       {query.isLoading && !query.data ? <LoadingBlock label="Načítavam incidenty" /> : null}
       {query.error ? <ErrorState message={query.error.message} onRetry={() => void query.refetch()} /> : null}
-      <div className="card-grid grid gap-4">
-        {(query.data?.items ?? []).map((incident) => (
-          <Link key={incident.id} to={`/app/incidents/${incident.id}`} className="ops-link">
-            <article className={`ops-card ${incident.status === "OPEN" ? "tint-peach" : "tint-mint"}`} data-icon-trigger>
-              <div className="monitor-card-top">
-                <p className="kicker">{incident.monitorName}</p>
-                <StatusPill status={incident.status} />
-              </div>
-              <h2>{incident.cause}</h2>
-              <dl className="monitor-meta">
-                <div>
-                  <dt>Začiatok</dt>
-                  <dd>{formatWhenShort(incident.startedAt)}</dd>
-                </div>
-                <div>
-                  <dt>Trvanie</dt>
-                  <dd>{incident.durationMs ? `${Math.round(incident.durationMs / 1000)} s` : "stále otvorený"}</dd>
-                </div>
-              </dl>
-              <span className="monitor-open">Otvoriť detail</span>
-            </article>
-          </Link>
-        ))}
-      </div>
+      {query.data && query.data.items.length > 0 ? (
+        <DataTable
+          data={query.data.items}
+          columns={columns}
+          empty="Žiadne incidenty"
+          onRowClick={(incident) => navigate(`/app/incidents/${incident.id}`)}
+        />
+      ) : null}
       {query.data?.items.length === 0 ? <EmptyState title="Žiadne incidenty" copy="Pri tomto filtri zatiaľ nič nie je." /> : null}
       {query.data ? (
         <Pager page={query.data.page.page} pageCount={query.data.page.pageCount} total={query.data.page.total} onPage={setPage} />
@@ -200,19 +213,21 @@ export function IncidentDetailPage() {
 }
 
 export function EmailsPage() {
+  const navigate = useNavigate();
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebouncedValue(search, { wait: 280 });
   const [page, setPage] = useState(1);
   const query = useQuery({
-    queryKey: ["notifications", { status, type, search, page }],
+    queryKey: ["notifications", { status, type, search: debouncedSearch, page }],
     queryFn: async () =>
       (
         await gql<{ notifications: { items: NotificationItem[]; page: PageInfo } }>(NOTIFICATIONS_QUERY, {
           filter: {
             status: status || undefined,
             type: type || undefined,
-            search: search || undefined,
+            search: debouncedSearch || undefined,
           },
           page,
           pageSize: 8,
@@ -220,6 +235,42 @@ export function EmailsPage() {
       ).notifications,
     refetchInterval: 8000,
   });
+  const columns = useMemo<Array<DataColumn<NotificationItem>>>(
+    () => [
+      { accessorKey: "type", header: "Typ" },
+      {
+        accessorKey: "monitorName",
+        header: "Monitor",
+        cell: ({ getValue }) => String(getValue() ?? "Bez monitora"),
+      },
+      {
+        accessorKey: "status",
+        header: "Stav",
+        cell: ({ getValue }) => <StatusPill status={String(getValue())} />,
+      },
+      {
+        id: "attempts",
+        header: "Pokusy",
+        accessorFn: (row) => `${row.attemptCount}/${row.maxAttempts}`,
+      },
+      {
+        accessorKey: "createdAt",
+        header: "Vytvorené",
+        cell: ({ getValue }) => formatWhenShort(String(getValue())),
+      },
+      {
+        id: "recipient",
+        header: "Príjemca",
+        accessorFn: (row) => row.deliveries[0]?.recipient ?? "—",
+      },
+      {
+        accessorKey: "lastError",
+        header: "Chyba",
+        cell: ({ getValue }) => String(getValue() ?? "—"),
+      },
+    ],
+    [],
+  );
 
   return (
     <div className="page-pad mx-auto w-full">
@@ -272,44 +323,14 @@ export function EmailsPage() {
       </div>
       {query.isLoading && !query.data ? <LoadingBlock label="Načítavam e-maily" /> : null}
       {query.error ? <ErrorState message={query.error.message} onRetry={() => void query.refetch()} /> : null}
-      <div className="card-grid grid gap-4">
-        {(query.data?.items ?? []).map((item) => (
-          <Link key={item.id} to={`/app/emails/${item.id}`} className="ops-link">
-            <article
-              className={`ops-card ${item.status === "SENT" ? "tint-mint" : item.status === "FAILED" || item.status === "DEAD" ? "tint-peach" : "tint-sky"}`}
-              data-icon-trigger
-            >
-              <div className="monitor-card-top">
-                <p className="kicker">{item.type}</p>
-                <StatusPill status={item.status} />
-              </div>
-              <h2>{item.monitorName ?? "Bez monitora"}</h2>
-              <dl className="monitor-meta">
-                <div>
-                  <dt>Pokusy</dt>
-                  <dd>
-                    {item.attemptCount}/{item.maxAttempts}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Vytvorené</dt>
-                  <dd>{formatWhenShort(item.createdAt)}</dd>
-                </div>
-                <div>
-                  <dt>Príjemca</dt>
-                  <dd>{item.deliveries[0]?.recipient ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Doručenie</dt>
-                  <dd>{item.deliveries[0] ? item.deliveries[0].status : "čaká"}</dd>
-                </div>
-              </dl>
-              {item.lastError ? <p className="monitor-incident">{item.lastError}</p> : null}
-              <span className="monitor-open">Otvoriť detail</span>
-            </article>
-          </Link>
-        ))}
-      </div>
+      {query.data && query.data.items.length > 0 ? (
+        <DataTable
+          data={query.data.items}
+          columns={columns}
+          empty="Žiadne e-maily"
+          onRowClick={(item) => navigate(`/app/emails/${item.id}`)}
+        />
+      ) : null}
       {query.data?.items.length === 0 ? <EmptyState title="Žiadne e-maily" copy="Fronta je pri tomto filtri prázdna." /> : null}
       {query.data ? (
         <Pager page={query.data.page.page} pageCount={query.data.page.pageCount} total={query.data.page.total} onPage={setPage} />

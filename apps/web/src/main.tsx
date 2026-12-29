@@ -1,3 +1,4 @@
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Component, StrictMode, Suspense, type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -62,13 +63,15 @@ createRoot(root).render(
       <ThemeProvider>
         <BrowserRouter>
           <RootProvider theme={{ enabled: false }} search={{ enabled: false }}>
-            <AppErrorBoundary>
-              <Suspense fallback={<RouteFallback />}>
-                <App />
-              </Suspense>
-            </AppErrorBoundary>
-            <ScrollToTop />
-            <ThemedToaster />
+            <HotkeysProvider>
+              <AppErrorBoundary>
+                <Suspense fallback={<RouteFallback />}>
+                  <App />
+                </Suspense>
+              </AppErrorBoundary>
+              <ScrollToTop />
+              <ThemedToaster />
+            </HotkeysProvider>
           </RootProvider>
         </BrowserRouter>
       </ThemeProvider>

@@ -1,3 +1,4 @@
+import { useDebouncedValue } from "@tanstack/react-pacer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pause, Pencil, Play, Plus, Trash2 } from "pulsoicon-react";
 import { useEffect, useState } from "react";
@@ -52,16 +53,17 @@ export function MonitorsPage() {
   const [status, setStatus] = useState<MonitorStatus | "">("");
   const [type, setType] = useState<MonitorType | "">("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebouncedValue(search, { wait: 280 });
   const [page, setPage] = useState(1);
   const monitors = useQuery({
-    queryKey: ["monitors", { status, type, search, page }],
+    queryKey: ["monitors", { status, type, search: debouncedSearch, page }],
     queryFn: async () =>
       (
         await gql<{ monitorsPage: { items: Monitor[]; page: PageInfo } }>(MONITORS_PAGE_QUERY, {
           filter: {
             status: status || undefined,
             type: type || undefined,
-            search: search || undefined,
+            search: debouncedSearch || undefined,
           },
           page,
           pageSize: 8,
