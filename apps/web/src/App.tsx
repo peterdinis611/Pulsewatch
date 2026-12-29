@@ -33,10 +33,11 @@ import {
 } from "pulsoicon-react";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useDebouncedValue, useThrottledCallback } from "@tanstack/react-pacer";
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import * as stylex from "@stylexjs/stylex";
 import { gql, setCsrfToken } from "./api";
+import { isChunkLoadError, reloadForStaleChunk } from "./chunk-reload";
 import { fuzzySearch } from "./search";
 import { subscribeLiveUpdates, type LiveEvent } from "./live";
 import { errorMessage, notify } from "./toast";
@@ -63,20 +64,33 @@ import type { IncidentRecord, Monitor, NotificationItem, OverviewStats, PageInfo
 import { ThemeToggle } from "./theme";
 import { Button, Field, StatusPill, TextInput, ui } from "./ui";
 
-const DocsApp = lazy(async () => ({ default: (await import("./DocsApp")).DocsApp }));
-const OnboardingPage = lazy(async () => ({ default: (await import("./OnboardingPage")).OnboardingPage }));
-const MonitorsPage = lazy(async () => ({ default: (await import("./MonitorPages")).MonitorsPage }));
-const MonitorFormPage = lazy(async () => ({ default: (await import("./MonitorPages")).MonitorFormPage }));
-const MonitorDetailPage = lazy(async () => ({ default: (await import("./MonitorPages")).MonitorDetailPage }));
-const IncidentsPage = lazy(async () => ({ default: (await import("./StatusPages")).IncidentsPage }));
-const IncidentDetailPage = lazy(async () => ({ default: (await import("./StatusPages")).IncidentDetailPage }));
-const EmailsPage = lazy(async () => ({ default: (await import("./StatusPages")).EmailsPage }));
-const EmailDetailPage = lazy(async () => ({ default: (await import("./StatusPages")).EmailDetailPage }));
-const TeamPage = lazy(async () => ({ default: (await import("./TeamPages")).TeamPage }));
-const AuditPage = lazy(async () => ({ default: (await import("./TeamPages")).AuditPage }));
-const SettingsPage = lazy(async () => ({ default: (await import("./SettingsPage")).SettingsPage }));
-const WorkersPage = lazy(async () => ({ default: (await import("./WorkerPages")).WorkersPage }));
-const WorkerDetailPage = lazy(async () => ({ default: (await import("./WorkerPages")).WorkerDetailPage }));
+function lazyPage<Props extends object>(loader: () => Promise<{ default: ComponentType<Props> }>) {
+  return lazy(async () => {
+    try {
+      return await loader();
+    } catch (error) {
+      if (isChunkLoadError(error) && reloadForStaleChunk()) {
+        return new Promise<{ default: ComponentType<Props> }>(() => undefined);
+      }
+      throw error;
+    }
+  });
+}
+
+const DocsApp = lazyPage(async () => ({ default: (await import("./DocsApp")).DocsApp }));
+const OnboardingPage = lazyPage(async () => ({ default: (await import("./OnboardingPage")).OnboardingPage }));
+const MonitorsPage = lazyPage(async () => ({ default: (await import("./MonitorPages")).MonitorsPage }));
+const MonitorFormPage = lazyPage(async () => ({ default: (await import("./MonitorPages")).MonitorFormPage }));
+const MonitorDetailPage = lazyPage(async () => ({ default: (await import("./MonitorPages")).MonitorDetailPage }));
+const IncidentsPage = lazyPage(async () => ({ default: (await import("./StatusPages")).IncidentsPage }));
+const IncidentDetailPage = lazyPage(async () => ({ default: (await import("./StatusPages")).IncidentDetailPage }));
+const EmailsPage = lazyPage(async () => ({ default: (await import("./StatusPages")).EmailsPage }));
+const EmailDetailPage = lazyPage(async () => ({ default: (await import("./StatusPages")).EmailDetailPage }));
+const TeamPage = lazyPage(async () => ({ default: (await import("./TeamPages")).TeamPage }));
+const AuditPage = lazyPage(async () => ({ default: (await import("./TeamPages")).AuditPage }));
+const SettingsPage = lazyPage(async () => ({ default: (await import("./SettingsPage")).SettingsPage }));
+const WorkersPage = lazyPage(async () => ({ default: (await import("./WorkerPages")).WorkersPage }));
+const WorkerDetailPage = lazyPage(async () => ({ default: (await import("./WorkerPages")).WorkerDetailPage }));
 
 function Fade({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
   const reduce = useReducedMotion();
@@ -835,6 +849,71 @@ function SettingsRoute() {
   return <SettingsPage user={me.data} />;
 }
 
+function SideTips() {
+  useEffect(() => {
+    const tip = document.createElement("div");
+    tip.className = "side-tip";
+    tip.setAttribute("role", "tooltip");
+    document.body.appendChild(tip);
+    let active: HTMLElement | null = null;
+
+    const hide = () => {
+      active = null;
+      tip.classList.remove("show");
+    };
+
+    const show = (event: Event) => {
+      const node = event.target;
+      if (!(node instanceof Element)) {
+        return;
+      }
+      const target = node.closest<HTMLElement>(".app-side [data-tip], .sheet-side [data-tip]");
+      if (!target) {
+        hide();
+        return;
+      }
+      const label = target.dataset.tip;
+      if (!label) {
+        hide();
+        return;
+      }
+      active = target;
+      const rect = target.getBoundingClientRect();
+      tip.textContent = label;
+      const left = Math.min(rect.right + 12, window.innerWidth - tip.offsetWidth - 12);
+      tip.style.top = `${rect.top + rect.height / 2}px`;
+      tip.style.left = `${Math.max(12, left)}px`;
+      tip.classList.add("show");
+    };
+
+    const onLeave = (event: Event) => {
+      const next = "relatedTarget" in event ? (event as MouseEvent).relatedTarget : null;
+      if (active && next instanceof Node && active.contains(next)) {
+        return;
+      }
+      if (event.type === "focusout" || !(event.target instanceof Node) || !active?.contains(event.target as Node)) {
+        hide();
+      }
+    };
+
+    document.addEventListener("mouseover", show);
+    document.addEventListener("focusin", show);
+    document.addEventListener("mouseout", onLeave);
+    document.addEventListener("focusout", hide);
+    window.addEventListener("scroll", hide, true);
+    return () => {
+      hide();
+      tip.remove();
+      document.removeEventListener("mouseover", show);
+      document.removeEventListener("focusin", show);
+      document.removeEventListener("mouseout", onLeave);
+      document.removeEventListener("focusout", hide);
+      window.removeEventListener("scroll", hide, true);
+    };
+  }, []);
+  return null;
+}
+
 function Shell({ user }: { user: User }) {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -995,15 +1074,15 @@ function Shell({ user }: { user: User }) {
   const sidePanel = (
     <>
       <div className="side-head">
-        <NavLink to="/app/settings" className="side-user side-profile profile-link" title="Nastavenia" aria-label="Nastavenia profilu">
+        <NavLink to="/app/settings" className="side-user side-profile profile-link" data-tip="Nastavenia profilu" aria-label="Nastavenia profilu">
           <ProfileChip user={user} company={company} />
         </NavLink>
         {!compact ? (
           <button
             type="button"
             className="side-collapse"
+            data-tip={sideCollapsed ? "Otvoriť menu  [" : "Zatvoriť menu  ["}
             aria-label={sideCollapsed ? "Otvoriť ľavé menu" : "Zatvoriť ľavé menu"}
-            title={sideCollapsed ? "Otvoriť menu  [" : "Zatvoriť menu  ["}
             onClick={() => setSideCollapsed((collapsed) => !collapsed)}
           >
             {sideCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
@@ -1012,7 +1091,7 @@ function Shell({ user }: { user: User }) {
       </div>
       <label
         className="side-search"
-        title="Hľadať monitor"
+        data-tip="Hľadať monitor  /"
         onClick={() => {
           if (!compact && sideCollapsed) {
             setSideCollapsed(false);
@@ -1056,7 +1135,7 @@ function Shell({ user }: { user: User }) {
       </label>
       {search.trim() ? (
         <div className="side-hits" role="listbox" aria-label="Výsledky monitorov">
-          {hits.length === 0 ? (
+          {debouncedSearch === search && hits.length === 0 ? (
             <span className="miss-inline">
               <MissPulse compact />
               Nič sa nenašlo
@@ -1077,7 +1156,7 @@ function Shell({ user }: { user: User }) {
       <button
         type="button"
         className="side-inbox"
-        title="Inbox"
+        data-tip="Inbox"
         aria-label="Inbox"
         aria-expanded={notifyOpen}
         onClick={() => {
@@ -1096,58 +1175,58 @@ function Shell({ user }: { user: User }) {
         </small>
       </button>
       <nav className="side-nav" aria-label="Hlavná navigácia">
-        <NavLink to="/app" end title="Prehľad" aria-label="Prehľad">
+        <NavLink to="/app" end data-tip="Prehľad  1" aria-label="Prehľad">
           <LayoutDashboard size={18} />
           <span className="side-text">Prehľad</span>
           {down > 0 ? <span className="side-badge down">{down}</span> : null}
         </NavLink>
-        <NavLink to="/app/monitors" title="Monitory" aria-label="Monitory">
+        <NavLink to="/app/monitors" data-tip="Monitory  2" aria-label="Monitory">
           <Activity size={18} />
           <span className="side-text">Monitory</span>
         </NavLink>
-        <NavLink to="/app/incidents" title="Výpadky" aria-label="Výpadky">
+        <NavLink to="/app/incidents" data-tip="Výpadky  3" aria-label="Výpadky">
           <AlertTriangle size={18} />
           <span className="side-text">Výpadky</span>
           {openIncidents > 0 ? <span className="side-badge down">{openIncidents}</span> : null}
         </NavLink>
-        <NavLink to="/app/emails" title="E-maily" aria-label="E-maily">
+        <NavLink to="/app/emails" data-tip="E-maily  4" aria-label="E-maily">
           <Mail size={18} />
           <span className="side-text">E-maily</span>
           {failedEmails > 0 ? <span className="side-badge warn">{failedEmails}</span> : null}
         </NavLink>
-        <NavLink to="/app/workers" title="Workery" aria-label="Workery">
+        <NavLink to="/app/workers" data-tip="Workery  5" aria-label="Workery">
           <Cpu size={18} />
           <span className="side-text">Workery</span>
         </NavLink>
-        <NavLink to="/app/team" title="Tím" aria-label="Tím">
+        <NavLink to="/app/team" data-tip="Tím  7" aria-label="Tím">
           <Users size={18} />
           <span className="side-text">Tím</span>
         </NavLink>
-        <NavLink to="/app/audit" title="Audit" aria-label="Audit">
+        <NavLink to="/app/audit" data-tip="Audit  8" aria-label="Audit">
           <ScrollText size={18} />
           <span className="side-text">Audit</span>
         </NavLink>
-        <NavLink to="/app/settings" title="Nastavenia" aria-label="Nastavenia">
+        <NavLink to="/app/settings" data-tip="Nastavenia  9" aria-label="Nastavenia">
           <Settings size={18} />
           <span className="side-text">Nastavenia</span>
         </NavLink>
-        <NavLink to="/docs" title="Dokumentácia" aria-label="Dokumentácia">
+        <NavLink to="/docs" data-tip="Dokumentácia  6" aria-label="Dokumentácia">
           <BookOpen size={18} />
           <span className="side-text">Dokumentácia</span>
         </NavLink>
       </nav>
-      <button type="button" className="side-command" title="Príkazy" onClick={() => setCommandOpen(true)}>
+      <button type="button" className="side-command" data-tip="Príkazy  ⌘K" onClick={() => setCommandOpen(true)}>
         <Command size={16} />
         <span className="side-text">Príkazy</span>
         <kbd className="side-text">⌘K</kbd>
       </button>
       <div className="side-foot">
         <div className="clock-pill side-text">{now.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" })}</div>
-        <button type="button" className="side-logout" title="Odhlásiť" onClick={() => void logout()}>
+        <button type="button" className="side-logout" data-tip="Odhlásiť" onClick={() => void logout()}>
           <LogOut size={18} />
           <span className="side-text">Odhlásiť</span>
         </button>
-        <ThemeToggle />
+        <ThemeToggle tip />
       </div>
     </>
   );
@@ -1212,6 +1291,7 @@ function Shell({ user }: { user: User }) {
           </Suspense>
         </main>
       </div>
+      <SideTips />
       {commandOpen ? (
         <CommandPalette
           monitors={monitors.data ?? []}

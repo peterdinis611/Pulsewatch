@@ -1,6 +1,6 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { gql } from "./api";
 import { EmptyState, ErrorState, LoadingBlock, Pager } from "./feedback";
@@ -33,6 +33,9 @@ const ACTION_LABELS: Record<string, string> = {
   "monitor.pause": "Monitor",
   "monitor.resume": "Monitor",
   "monitor.delete": "Monitor",
+  "incident.resolve": "Výpadok",
+  "incident.delete": "Výpadok",
+  "incident.delete_all": "Výpadok",
   "email.test": "E-mail",
   "team.add": "Tím",
   "team.role": "Tím",
@@ -250,6 +253,9 @@ export function AuditPage() {
   const [action, setAction] = useState("");
   const [entity, setEntity] = useState("");
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
   const query = useQuery({
     queryKey: ["audit", { search: debouncedSearch, action, entity, page }],
     queryFn: async () =>

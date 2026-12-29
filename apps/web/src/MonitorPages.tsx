@@ -55,6 +55,9 @@ export function MonitorsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search, { wait: 280 });
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
   const monitors = useQuery({
     queryKey: ["monitors", { status, type, search: debouncedSearch, page }],
     queryFn: async () =>

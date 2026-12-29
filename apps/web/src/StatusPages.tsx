@@ -1,15 +1,24 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import * as stylex from "@stylexjs/stylex";
 import { gql } from "./api";
 import { EmptyState, ErrorState, LoadingBlock, Pager } from "./feedback";
-import { INCIDENT_QUERY, INCIDENTS_QUERY, NOTIFICATION_QUERY, NOTIFICATIONS_QUERY } from "./queries";
-import type { IncidentRecord, NotificationItem, PageInfo } from "./types";
+import {
+  DELETE_ALL_INCIDENTS,
+  DELETE_INCIDENT,
+  INCIDENT_QUERY,
+  INCIDENTS_QUERY,
+  ME_QUERY,
+  NOTIFICATION_QUERY,
+  NOTIFICATIONS_QUERY,
+  RESOLVE_INCIDENT,
+} from "./queries";
+import type { IncidentRecord, NotificationItem, PageInfo, User } from "./types";
 import { DataTable, type DataColumn } from "./DataTable";
 import { Button, Select, StatusPill, TextInput, ui } from "./ui";
-import { copyText } from "./toast";
+import { copyText, errorMessage, notify } from "./toast";
 
 function formatWhen(value: string | null | undefined): string {
   return value ? new Date(value).toLocaleString() : "—";
@@ -45,10 +54,21 @@ function payloadText(value: unknown): string {
 
 export function IncidentsPage() {
   const navigate = useNavigate();
+  const client = useQueryClient();
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: async () => (await gql<{ me: User | null }>(ME_QUERY)).me,
+  });
+  const admin = me.data?.role === "ADMIN";
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search, { wait: 280 });
   const [page, setPage] = useState(1);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<IncidentRecord | null>(null);
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
   const query = useQuery({
     queryKey: ["incidents", { status, search: debouncedSearch, page }],
     queryFn: async () =>
@@ -83,8 +103,40 @@ export function IncidentsPage() {
           return typeof value === "number" ? `${Math.round(value / 1000)} s` : "stále otvorený";
         },
       },
+      ...(admin
+        ? [
+            {
+              id: "actions",
+              header: "Akcie",
+              enableSorting: false,
+              cell: ({ row }: { row: { original: IncidentRecord } }) => (
+                <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+                  {row.original.status === "OPEN" ? (
+                    <Button
+                      tone="ghost"
+                      onClick={async () => {
+                        try {
+                          await gql(RESOLVE_INCIDENT, { id: row.original.id });
+                          notify.success("Incident vyriešený", row.original.monitorName);
+                          await client.invalidateQueries();
+                        } catch (err) {
+                          notify.error("Vyriešenie zlyhalo", errorMessage(err, "Skús to znova."));
+                        }
+                      }}
+                    >
+                      Vyriešiť
+                    </Button>
+                  ) : null}
+                  <Button tone="ghost" onClick={() => setPendingDelete(row.original)}>
+                    Zmazať
+                  </Button>
+                </div>
+              ),
+            } satisfies DataColumn<IncidentRecord>,
+          ]
+        : []),
     ],
-    [],
+    [admin, client],
   );
 
   return (
@@ -95,6 +147,11 @@ export function IncidentsPage() {
           <h1 {...stylex.props(ui.h2)}>Incidenty</h1>
           <p {...stylex.props(ui.muted)}>Otvorené aj uzavreté výpadky s príčinou, trvaním a väzbou na monitor.</p>
         </div>
+        {admin ? (
+          <Button tone="danger" onClick={() => setConfirmAll(true)}>
+            Zmazať všetky
+          </Button>
+        ) : null}
       </div>
       <div className="filter-bar cols-2 grid gap-2.5">
         <TextInput
@@ -132,12 +189,81 @@ export function IncidentsPage() {
       {query.data ? (
         <Pager page={query.data.page.page} pageCount={query.data.page.pageCount} total={query.data.page.total} onPage={setPage} />
       ) : null}
+      {pendingDelete ? (
+        <div {...stylex.props(ui.overlay)} role="dialog" aria-modal="true" aria-labelledby="delete-incident-title">
+          <div {...stylex.props(ui.card)} style={{ width: "min(420px, 100%)" }}>
+            <h2 id="delete-incident-title" {...stylex.props(ui.h2)} style={{ fontSize: "1.4rem" }}>
+              Zmazať incident?
+            </h2>
+            <p {...stylex.props(ui.muted)}>
+              {pendingDelete.monitorName}: {pendingDelete.cause}
+            </p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button tone="ghost" onClick={() => setPendingDelete(null)}>
+                Späť
+              </Button>
+              <Button
+                tone="danger"
+                onClick={async () => {
+                  try {
+                    await gql(DELETE_INCIDENT, { id: pendingDelete.id });
+                    notify.success("Incident zmazaný", pendingDelete.monitorName);
+                    setPendingDelete(null);
+                    await client.invalidateQueries();
+                  } catch (err) {
+                    notify.error("Zmazanie zlyhalo", errorMessage(err, "Skús to znova."));
+                  }
+                }}
+              >
+                Zmazať
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {confirmAll ? (
+        <div {...stylex.props(ui.overlay)} role="dialog" aria-modal="true" aria-labelledby="delete-all-title">
+          <div {...stylex.props(ui.card)} style={{ width: "min(420px, 100%)" }}>
+            <h2 id="delete-all-title" {...stylex.props(ui.h2)} style={{ fontSize: "1.4rem" }}>
+              Zmazať všetky incidenty?
+            </h2>
+            <p {...stylex.props(ui.muted)}>Odstráni otvorené aj vyriešené výpadky. Túto akciu treba potvrdiť.</p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button tone="ghost" onClick={() => setConfirmAll(false)}>
+                Späť
+              </Button>
+              <Button
+                tone="danger"
+                onClick={async () => {
+                  try {
+                    const result = await gql<{ deleteAllIncidents: number }>(DELETE_ALL_INCIDENTS);
+                    notify.success("Incidenty zmazané", `${result.deleteAllIncidents} záznamov`);
+                    setConfirmAll(false);
+                    await client.invalidateQueries();
+                  } catch (err) {
+                    notify.error("Zmazanie zlyhalo", errorMessage(err, "Skús to znova."));
+                  }
+                }}
+              >
+                Zmazať všetky
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 export function IncidentDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: async () => (await gql<{ me: User | null }>(ME_QUERY)).me,
+  });
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const query = useQuery({
     queryKey: ["incident", id],
     enabled: Boolean(id),
@@ -170,6 +296,26 @@ export function IncidentDetailPage() {
         <Link to={`/app/monitors/${incident.monitorId}`}>
           <Button tone="ghost">Otvoriť monitor</Button>
         </Link>
+        {me.data?.role === "ADMIN" && incident.status === "OPEN" ? (
+          <Button
+            onClick={async () => {
+              try {
+                await gql(RESOLVE_INCIDENT, { id: incident.id });
+                notify.success("Incident vyriešený", incident.monitorName);
+                await client.invalidateQueries();
+              } catch (err) {
+                notify.error("Vyriešenie zlyhalo", errorMessage(err, "Skús to znova."));
+              }
+            }}
+          >
+            Vyriešiť
+          </Button>
+        ) : null}
+        {me.data?.role === "ADMIN" ? (
+          <Button tone="danger" onClick={() => setConfirmDelete(true)}>
+            Zmazať
+          </Button>
+        ) : null}
       </div>
       <div className="bento" style={{ padding: 0, marginTop: 16 }}>
         <article {...stylex.props(ui.card)} className="tint-peach">
@@ -208,6 +354,35 @@ export function IncidentDetailPage() {
           </dl>
         </article>
       </div>
+      {confirmDelete ? (
+        <div {...stylex.props(ui.overlay)} role="dialog" aria-modal="true" aria-labelledby="delete-detail-title">
+          <div {...stylex.props(ui.card)} style={{ width: "min(420px, 100%)" }}>
+            <h2 id="delete-detail-title" {...stylex.props(ui.h2)} style={{ fontSize: "1.4rem" }}>
+              Zmazať incident?
+            </h2>
+            <p {...stylex.props(ui.muted)}>{incident.monitorName} ostane v katalógu. Zmaže sa len tento výpadok.</p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button tone="ghost" onClick={() => setConfirmDelete(false)}>
+                Späť
+              </Button>
+              <Button
+                tone="danger"
+                onClick={async () => {
+                  try {
+                    await gql(DELETE_INCIDENT, { id: incident.id });
+                    notify.success("Incident zmazaný", incident.monitorName);
+                    navigate("/app/incidents");
+                  } catch (err) {
+                    notify.error("Zmazanie zlyhalo", errorMessage(err, "Skús to znova."));
+                  }
+                }}
+              >
+                Zmazať
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -219,6 +394,9 @@ export function EmailsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search, { wait: 280 });
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
   const query = useQuery({
     queryKey: ["notifications", { status, type, search: debouncedSearch, page }],
     queryFn: async () =>

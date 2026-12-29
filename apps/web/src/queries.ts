@@ -170,6 +170,13 @@ export const UPDATE_MONITOR = `
 export const PAUSE_MONITOR = `mutation Pause($id: ID!) { pauseMonitor(id: $id) { id status } }`;
 export const RESUME_MONITOR = `mutation Resume($id: ID!) { resumeMonitor(id: $id) { id status } }`;
 export const DELETE_MONITOR = `mutation Delete($id: ID!) { deleteMonitor(id: $id) }`;
+export const RESOLVE_INCIDENT = `
+  mutation ResolveIncident($id: ID!) {
+    resolveIncident(id: $id) { id status endedAt durationMs }
+  }
+`;
+export const DELETE_INCIDENT = `mutation DeleteIncident($id: ID!) { deleteIncident(id: $id) }`;
+export const DELETE_ALL_INCIDENTS = `mutation DeleteAllIncidents { deleteAllIncidents }`;
 export const TEST_EMAIL = `mutation TestEmail($monitorId: ID!) { sendTestEmail(monitorId: $monitorId) { accepted idempotencyKey } }`;
 
 export const TEAM_MEMBERS_QUERY = `

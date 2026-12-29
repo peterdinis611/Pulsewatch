@@ -1,11 +1,39 @@
-import { defineConfig } from "vite";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import stylex from "@stylexjs/unplugin";
 import tailwindcss from "@tailwindcss/vite";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 
+function missingAssetNotFound(): Plugin {
+  return {
+    name: "missing-asset-404",
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = req.url?.split("?")[0] ?? "";
+        if (!url.startsWith("/assets/")) {
+          next();
+          return;
+        }
+        const file = join(server.config.root, "dist", url);
+        if (!existsSync(file)) {
+          res.statusCode = 404;
+          res.setHeader("Content-Type", "text/plain; charset=utf-8");
+          res.end("Not found");
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [fumadocsMdx(), stylex.vite({ useCSSLayers: true }), react(), tailwindcss()],
+  plugins: [missingAssetNotFound(), fumadocsMdx(), stylex.vite({ useCSSLayers: true }), react(), tailwindcss()],
+  build: {
+    emptyOutDir: false,
+  },
   resolve: {
     noExternal: ["fumadocs-core", "fumadocs-ui"],
   },

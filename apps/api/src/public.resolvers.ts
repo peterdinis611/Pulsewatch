@@ -586,6 +586,57 @@ export class PublicResolvers {
     return removed;
   }
 
+  @Mutation("resolveIncident")
+  async resolveIncident(@Context() ctx: GqlContext, @Args("id") id: string) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    const incident = await this.requireIncident(id);
+    if (incident.status === "RESOLVED") {
+      throw graphqlError("BAD_USER_INPUT", "Incident už je vyriešený.");
+    }
+    const endedAt = new Date();
+    const updated = await this.prisma.client.incident.update({
+      where: { id: incident.id },
+      data: {
+        status: "RESOLVED",
+        endedAt,
+        durationMs: endedAt.getTime() - incident.startedAt.getTime(),
+      },
+      include: { monitor: { select: { name: true } } },
+    });
+    const record = { ...updated, monitorName: updated.monitor.name };
+    this.pubsub.publish("incidentChanged", { incidentChanged: { incident: record } });
+    await writeAudit(this.prisma, actor, "incident.resolve", "incident", updated.id, {
+      name: updated.monitor.name,
+    });
+    return record;
+  }
+
+  @Mutation("deleteIncident")
+  async deleteIncident(@Context() ctx: GqlContext, @Args("id") id: string) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    const incident = await this.requireIncident(id);
+    await this.prisma.client.incident.delete({ where: { id: incident.id } });
+    await writeAudit(this.prisma, actor, "incident.delete", "incident", incident.id, {
+      name: incident.monitor.name,
+    });
+    return true;
+  }
+
+  @Mutation("deleteAllIncidents")
+  async deleteAllIncidents(@Context() ctx: GqlContext) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    const removed = await this.prisma.client.incident.deleteMany({
+      where: { monitor: { deletedAt: null } },
+    });
+    await writeAudit(this.prisma, actor, "incident.delete_all", "incident", null, {
+      count: removed.count,
+    });
+    return removed.count;
+  }
+
   @Mutation("sendTestEmail")
   async sendTestEmail(@Context() ctx: GqlContext, @Args("monitorId") monitorId: string) {
     const actor = requireAdmin(ctx);
@@ -774,6 +825,17 @@ export class PublicResolvers {
   workerStatusChanged(@Context() ctx: GqlContext): AsyncIterator<unknown> {
     requireUser(ctx);
     return this.pubsub.asyncIterator("workerStatusChanged");
+  }
+
+  private async requireIncident(id: string) {
+    const incident = await this.prisma.client.incident.findFirst({
+      where: { id, monitor: { deletedAt: null } },
+      include: { monitor: { select: { name: true } } },
+    });
+    if (!incident) {
+      throw graphqlError("NOT_FOUND", "Incident sa nenašiel.");
+    }
+    return incident;
   }
 
   private async ensureWorkspace() {

@@ -126,16 +126,17 @@ function originFromEvent(event: MouseEvent<HTMLButtonElement>): ThemeOrigin {
   return { x: event.clientX, y: event.clientY };
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ tip = false }: { tip?: boolean }) {
   const { theme, toggle } = useTheme();
   const next = theme === "dark" ? "svetlý" : "tmavý";
+  const label = `Prepnúť na ${next} režim`;
   return (
     <button
       type="button"
       className={`theme-toggle ${theme}`}
       onClick={(event) => toggle(originFromEvent(event))}
-      aria-label={`Prepnúť na ${next} režim`}
-      title={`Prepnúť na ${next} režim`}
+      aria-label={label}
+      {...(tip ? { "data-tip": label } : { title: label })}
     >
       <span className="theme-thumb" aria-hidden="true" />
       <span className={`theme-icon moon${theme === "dark" ? " on" : ""}`}>

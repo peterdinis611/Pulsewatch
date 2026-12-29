@@ -39,6 +39,12 @@ export function auditSummary(action: string, metadataJson: string | null): strin
       return `Obnovil monitor ${name ?? ""}`.trim();
     case "monitor.delete":
       return `Zmazal monitor ${name ?? ""}`.trim();
+    case "incident.resolve":
+      return `Vyriešil incident ${name ?? ""}`.trim();
+    case "incident.delete":
+      return `Zmazal incident ${name ?? ""}`.trim();
+    case "incident.delete_all":
+      return `Zmazal všetky incidenty (${typeof metadata["count"] === "number" ? metadata["count"] : 0})`;
     case "email.test":
       return `Poslal testovací e-mail pre ${name ?? "monitor"}`;
     case "team.add":

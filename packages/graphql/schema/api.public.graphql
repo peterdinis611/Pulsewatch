@@ -419,6 +419,9 @@ type Mutation {
   pauseMonitor(id: ID!): Monitor!
   resumeMonitor(id: ID!): Monitor!
   deleteMonitor(id: ID!): Boolean!
+  resolveIncident(id: ID!): IncidentRecord!
+  deleteIncident(id: ID!): Boolean!
+  deleteAllIncidents: Int!
   sendTestEmail(monitorId: ID!): SendTestEmailPayload!
   addTeamMember(email: String!, password: String!, role: UserRole!): TeamMember!
   updateTeamMemberRole(id: ID!, role: UserRole!): TeamMember!

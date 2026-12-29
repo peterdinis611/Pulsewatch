@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "sileo";
 import { App } from "./App";
+import { clearChunkReloadFlag, isChunkLoadError, reloadForStaleChunk } from "./chunk-reload";
 import { ServerErrorPage } from "./ErrorPages";
 import { RouteFallback } from "./feedback";
 import { ScrollToTop } from "./ScrollToTop";
@@ -22,12 +23,24 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack);
+    if (isChunkLoadError(error)) {
+      reloadForStaleChunk();
+    }
   }
 
   override render() {
     if (this.state.error) {
       return (
-        <ServerErrorPage message={this.state.error.message} onRetry={() => this.setState({ error: null })} />
+        <ServerErrorPage
+          message={this.state.error.message}
+          onRetry={() => {
+            if (isChunkLoadError(this.state.error)) {
+              window.location.reload();
+              return;
+            }
+            this.setState({ error: null });
+          }}
+        />
       );
     }
     return this.props.children;
@@ -56,6 +69,18 @@ const root = document.getElementById("root");
 if (!root) {
   throw new Error("Root element #root is missing");
 }
+
+window.addEventListener("vite:preloadError", (event) => {
+  event.preventDefault();
+  reloadForStaleChunk();
+});
+window.addEventListener("unhandledrejection", (event) => {
+  if (isChunkLoadError(event.reason)) {
+    event.preventDefault();
+    reloadForStaleChunk();
+  }
+});
+window.setTimeout(() => clearChunkReloadFlag(), 1500);
 
 createRoot(root).render(
   <StrictMode>
