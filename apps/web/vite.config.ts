@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import stylex from "@stylexjs/unplugin";
@@ -35,7 +36,20 @@ export default defineConfig({
     emptyOutDir: false,
   },
   resolve: {
+    alias: [
+      {
+        find: /^cookie$/,
+        replacement: fileURLToPath(new URL("./src/shims/cookie.ts", import.meta.url)),
+      },
+      {
+        find: /^set-cookie-parser$/,
+        replacement: fileURLToPath(new URL("./src/shims/set-cookie-parser.ts", import.meta.url)),
+      },
+    ],
     noExternal: ["fumadocs-core", "fumadocs-ui"],
+  },
+  optimizeDeps: {
+    include: ["cookie", "set-cookie-parser", "react-router", "react-router-dom"],
   },
   server: {
     port: 5173,
@@ -45,6 +59,8 @@ export default defineConfig({
         ws: true,
       },
       "/health": "http://localhost:3000",
+      "/heartbeat": "http://localhost:3000",
+      "/export": "http://localhost:3000",
     },
   },
   preview: {
@@ -55,6 +71,8 @@ export default defineConfig({
         ws: true,
       },
       "/health": "http://localhost:3000",
+      "/heartbeat": "http://localhost:3000",
+      "/export": "http://localhost:3000",
     },
   },
 });

@@ -32,7 +32,18 @@ async function bootstrap(): Promise<void> {
   });
 
   const port = Number(process.env["NOTIFIER_PORT"] ?? 3002);
-  await app.listen(port);
+  try {
+    await app.listen(port);
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    const message = error instanceof Error ? error.message : String(error);
+    if (code === "EADDRINUSE" || message.includes("EADDRINUSE")) {
+      logger.error({ port }, "notifier port is already in use");
+      process.exit(1);
+    }
+    throw error;
+  }
   logger.info({ port }, "notifier listening");
 }
 

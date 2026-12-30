@@ -82,13 +82,23 @@ export function MonitorsPage() {
           <p className="kicker">Katalóg</p>
           <h1 {...stylex.props(ui.h2)}>Monitory</h1>
         </div>
-        {me.data?.role === "ADMIN" ? (
-          <Link to="/app/monitors/new">
-            <Button>
-              <Plus size={16} /> Nový monitor
-            </Button>
-          </Link>
-        ) : null}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button
+            tone="ghost"
+            onClick={() => {
+              window.location.href = "/export/checks.csv";
+            }}
+          >
+            Export kontrol
+          </Button>
+          {me.data?.role === "ADMIN" ? (
+            <Link to="/app/monitors/new">
+              <Button>
+                <Plus size={16} /> Nový monitor
+              </Button>
+            </Link>
+          ) : null}
+        </div>
       </div>
       <div className="filter-bar cols-3 grid gap-2.5">
         <TextInput
@@ -604,6 +614,7 @@ export function MonitorFormPage() {
   const [failuresToDown, setFailuresToDown] = useState(3);
   const [successesToUp, setSuccessesToUp] = useState(2);
   const [reminderIntervalSeconds, setReminderIntervalSeconds] = useState<number | "">("");
+  const [showOnStatusPage, setShowOnStatusPage] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -630,6 +641,7 @@ export function MonitorFormPage() {
     setFailuresToDown(loaded.failuresToDown);
     setSuccessesToUp(loaded.successesToUp);
     setReminderIntervalSeconds(loaded.reminderIntervalSeconds ?? "");
+    setShowOnStatusPage(loaded.showOnStatusPage);
   }, [existing.data]);
 
   if (me.isLoading) {
@@ -652,6 +664,7 @@ export function MonitorFormPage() {
     failuresToDown,
     successesToUp,
     reminderIntervalSeconds: reminderIntervalSeconds === "" ? null : Number(reminderIntervalSeconds),
+    showOnStatusPage,
   };
 
   return (
@@ -779,6 +792,11 @@ export function MonitorFormPage() {
                   onChange={(e) => setReminderIntervalSeconds(e.target.value === "" ? "" : Number(e.target.value))}
                 />
               </Field>
+              <Checkbox
+                label="Zobraziť na verejnej status stránke"
+                checked={showOnStatusPage}
+                onChange={(event) => setShowOnStatusPage(event.target.checked)}
+              />
             </div>
           </article>
           <article className={cardClass("span-2")}>

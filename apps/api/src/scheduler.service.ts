@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { applyCheckResult, type MonitorKind, type MonitorStatus } from "@pulsewatch/core";
 import type { Monitor, Prisma } from "@pulsewatch/db";
 import { DEFAULT_LEASE_TTL_MS, WORKER_STALE_MS } from "@pulsewatch/shared";
 import { GraphQLError } from "graphql";
 import { decryptSecret } from "./crypto";
+import { activeMaintenance } from "./ops-policy";
 import { PrismaService } from "./prisma.service";
 import { PubSub } from "./pubsub";
 
@@ -30,8 +31,8 @@ export interface ReportCheckResultInput {
 @Injectable()
 export class SchedulerService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly pubsub: PubSub,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(PubSub) private readonly pubsub: PubSub,
   ) {}
 
   async leaseJobs(input: LeaseJobsInput) {
@@ -244,7 +245,11 @@ export class SchedulerService {
         });
       }
 
-      if (applied.openIncident) {
+      const maintenance = await activeMaintenance(this.prisma, job.monitorId, now);
+      if (applied.openIncident && maintenance) {
+        await tx.monitor.update({ where: { id: job.monitorId }, data: { incidentHold: true } });
+      }
+      if (applied.openIncident && !maintenance) {
         const incident = await tx.incident.create({
           data: {
             monitorId: job.monitorId,
@@ -253,6 +258,7 @@ export class SchedulerService {
             startedAt: checkedAt,
           },
         });
+        await tx.monitor.update({ where: { id: job.monitorId }, data: { incidentHold: false } });
         await enqueueOutbox(tx, job.monitor, incident.id, "DOWN", `incident:${incident.id}:opened`, {
           monitorId: job.monitorId,
           monitorName: job.monitor.name,
@@ -261,6 +267,7 @@ export class SchedulerService {
       }
 
       if (applied.closeIncident) {
+        await tx.monitor.update({ where: { id: job.monitorId }, data: { incidentHold: false } });
         const open = await tx.incident.findFirst({
           where: { monitorId: job.monitorId, status: "OPEN" },
         });
@@ -270,11 +277,13 @@ export class SchedulerService {
             where: { id: open.id },
             data: { status: "RESOLVED", endedAt: checkedAt, durationMs },
           });
-          await enqueueOutbox(tx, job.monitor, open.id, "RECOVERY", `incident:${open.id}:resolved`, {
-            monitorId: job.monitorId,
-            monitorName: job.monitor.name,
-            durationMs,
-          });
+          if (!maintenance) {
+            await enqueueOutbox(tx, job.monitor, open.id, "RECOVERY", `incident:${open.id}:resolved`, {
+              monitorId: job.monitorId,
+              monitorName: job.monitor.name,
+              durationMs,
+            });
+          }
         }
       }
     });
@@ -308,6 +317,89 @@ export class SchedulerService {
   async tick(): Promise<void> {
     await this.evaluateHeartbeats();
     await this.markUnknownWithoutWorkers();
+    await this.openDeferredIncidents();
+    await this.sendReminders();
+  }
+
+  async ingestHeartbeat(token: string): Promise<{ ok: true; status: string } | null> {
+    const monitor = await this.prisma.client.monitor.findFirst({
+      where: { heartbeatToken: token, deletedAt: null, type: "HEARTBEAT" },
+      include: { recipients: true },
+    });
+    if (!monitor) {
+      return null;
+    }
+    if (monitor.pausedAt || monitor.status === "PAUSED") {
+      await this.prisma.client.monitor.update({
+        where: { id: monitor.id },
+        data: { lastHeartbeatAt: new Date() },
+      });
+      return { ok: true, status: "PAUSED" };
+    }
+    const now = new Date();
+    const applied = applyCheckResult({
+      type: "HEARTBEAT",
+      status: monitor.status as MonitorStatus,
+      paused: false,
+      workersAvailable: true,
+      consecutiveFailures: monitor.consecutiveFailures,
+      consecutiveSuccesses: monitor.consecutiveSuccesses,
+      appliedSequence: monitor.appliedSequence,
+      sequence: monitor.appliedSequence + 1,
+      success: true,
+      thresholds: { failuresToDown: monitor.failuresToDown, successesToUp: monitor.successesToUp },
+    });
+    await this.prisma.client.monitor.update({
+      where: { id: monitor.id },
+      data: {
+        lastHeartbeatAt: now,
+        status: applied.applied ? applied.status : monitor.status,
+        consecutiveFailures: applied.applied ? applied.consecutiveFailures : monitor.consecutiveFailures,
+        consecutiveSuccesses: applied.applied ? applied.consecutiveSuccesses : monitor.consecutiveSuccesses,
+        appliedSequence: applied.applied ? monitor.appliedSequence + 1 : monitor.appliedSequence,
+        lastCheckedAt: now,
+        nextCheckAt: new Date(now.getTime() + monitor.intervalSeconds * 1000),
+      },
+    });
+    if (applied.applied && (applied.closeIncident || applied.status === "UP")) {
+      await this.prisma.client.monitor.update({
+        where: { id: monitor.id },
+        data: { incidentHold: false },
+      });
+    }
+    if (applied.applied && applied.closeIncident) {
+      const open = await this.prisma.client.incident.findFirst({
+        where: { monitorId: monitor.id, status: "OPEN" },
+      });
+      if (open) {
+        const durationMs = now.getTime() - open.startedAt.getTime();
+        await this.prisma.client.incident.update({
+          where: { id: open.id },
+          data: { status: "RESOLVED", endedAt: now, durationMs },
+        });
+        if (!(await activeMaintenance(this.prisma, monitor.id, now))) {
+          await enqueueOutbox(this.prisma.client, monitor, open.id, "RECOVERY", `incident:${open.id}:resolved`, {
+            monitorId: monitor.id,
+            monitorName: monitor.name,
+            durationMs,
+          });
+        }
+        this.pubsub.publish("incidentChanged", {
+          incidentChanged: { incident: { ...open, status: "RESOLVED", endedAt: now, durationMs } },
+        });
+      }
+    }
+    if (applied.applied && applied.status !== monitor.status) {
+      this.pubsub.publish("monitorStatusChanged", {
+        monitorStatusChanged: {
+          monitorId: monitor.id,
+          status: applied.status,
+          lastCheckedAt: now,
+          lastLatencyMs: null,
+        },
+      });
+    }
+    return { ok: true, status: applied.applied ? applied.status : monitor.status };
   }
 
   async hasLiveWorkers(): Promise<boolean> {
@@ -382,7 +474,12 @@ export class SchedulerService {
           nextCheckAt: new Date(now.getTime() + monitor.intervalSeconds * 1000),
         },
       });
-      if (applied.openIncident) {
+      if (applied.openIncident && (await activeMaintenance(this.prisma, monitor.id, now))) {
+        await this.prisma.client.monitor.update({
+          where: { id: monitor.id },
+          data: { incidentHold: true },
+        });
+      } else if (applied.openIncident) {
         const incident = await this.prisma.client.incident.create({
           data: {
             monitorId: monitor.id,
@@ -390,6 +487,10 @@ export class SchedulerService {
             cause: "Heartbeat vypršal",
             startedAt: now,
           },
+        });
+        await this.prisma.client.monitor.update({
+          where: { id: monitor.id },
+          data: { incidentHold: false },
         });
         await enqueueOutbox(this.prisma.client, monitor, incident.id, "DOWN", `incident:${incident.id}:opened`, {
           monitorId: monitor.id,
@@ -407,6 +508,85 @@ export class SchedulerService {
           },
         });
       }
+    }
+  }
+
+  private async openDeferredIncidents(): Promise<void> {
+    const now = new Date();
+    const monitors = await this.prisma.client.monitor.findMany({
+      where: { deletedAt: null, pausedAt: null, status: "DOWN", incidentHold: true },
+      include: { recipients: true },
+    });
+    for (const monitor of monitors) {
+      if (await activeMaintenance(this.prisma, monitor.id, now)) {
+        continue;
+      }
+      const open = await this.prisma.client.incident.findFirst({
+        where: { monitorId: monitor.id, status: "OPEN" },
+      });
+      if (open) {
+        await this.prisma.client.monitor.update({ where: { id: monitor.id }, data: { incidentHold: false } });
+        continue;
+      }
+      const incident = await this.prisma.client.incident.create({
+        data: {
+          monitorId: monitor.id,
+          status: "OPEN",
+          cause: "Výpadok pokračuje po údržbe",
+          startedAt: now,
+        },
+      });
+      await this.prisma.client.monitor.update({ where: { id: monitor.id }, data: { incidentHold: false } });
+      await enqueueOutbox(this.prisma.client, monitor, incident.id, "DOWN", `incident:${incident.id}:opened`, {
+        monitorId: monitor.id,
+        monitorName: monitor.name,
+        cause: incident.cause,
+      });
+    }
+  }
+
+  private async sendReminders(): Promise<void> {
+    const now = new Date();
+    const open = await this.prisma.client.incident.findMany({
+      where: { status: "OPEN", acknowledgedAt: null, monitor: { deletedAt: null, pausedAt: null } },
+      include: { monitor: { include: { recipients: true } } },
+    });
+    for (const incident of open) {
+      const interval = incident.monitor.reminderIntervalSeconds;
+      if (!interval || interval < 60) {
+        continue;
+      }
+      if (await activeMaintenance(this.prisma, incident.monitorId, now)) {
+        continue;
+      }
+      const last = incident.lastReminderAt ?? incident.startedAt;
+      if (now.getTime() - last.getTime() < interval * 1000) {
+        continue;
+      }
+      const bucket = Math.floor(now.getTime() / (interval * 1000));
+      try {
+        await enqueueOutbox(
+          this.prisma.client,
+          incident.monitor,
+          incident.id,
+          "REMINDER",
+          `incident:${incident.id}:reminder:${bucket}`,
+          {
+            monitorId: incident.monitorId,
+            monitorName: incident.monitor.name,
+            cause: incident.cause,
+          },
+        );
+      } catch (error) {
+        const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+        if (code !== "P2002") {
+          throw error;
+        }
+      }
+      await this.prisma.client.incident.update({
+        where: { id: incident.id },
+        data: { lastReminderAt: now },
+      });
     }
   }
 
@@ -447,7 +627,7 @@ async function enqueueOutbox(
   tx: Prisma.TransactionClient | PrismaService["client"],
   monitor: Monitor & { recipients: Array<{ email: string }> },
   incidentId: string,
-  type: "DOWN" | "RECOVERY",
+  type: "DOWN" | "RECOVERY" | "REMINDER",
   idempotencyKey: string,
   payload: Record<string, unknown>,
 ) {

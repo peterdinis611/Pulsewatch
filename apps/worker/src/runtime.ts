@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { internalGraphql } from "./api";
 import { executeJob, type LeasedJob } from "./checks";
 import { logger } from "./logger";
+import { nextPollDelayMs, shouldHeartbeat, shouldLease } from "./schedule";
 
 const HEARTBEAT = `
   mutation Heartbeat($input: WorkerHeartbeatInput!) {
@@ -31,7 +32,11 @@ export class WorkerRuntime {
   private running = false;
   private inFlight = 0;
   private lastContact = 0;
+  private lastHeartbeatAt = 0;
+  private lastLeaseAt = 0;
+  private lastLeasedJobs = 0;
   private timer: NodeJS.Timeout | undefined;
+  private wake: (() => void) | undefined;
 
   constructor(
     readonly instanceId = process.env["WORKER_INSTANCE_ID"] ?? "worker-1",
@@ -46,9 +51,24 @@ export class WorkerRuntime {
     this.running = true;
     const loop = () => {
       void this.tick().finally(() => {
-        if (this.running) {
-          this.timer = setTimeout(loop, 1000);
+        if (!this.running) {
+          return;
         }
+        const delay = nextPollDelayMs({
+          now: Date.now(),
+          lastHeartbeatAt: this.lastHeartbeatAt,
+          lastLeaseAt: this.lastLeaseAt,
+          inFlight: this.inFlight,
+          leasedJobs: this.lastLeasedJobs,
+        });
+        this.timer = setTimeout(loop, delay);
+        this.wake = () => {
+          if (this.timer) {
+            clearTimeout(this.timer);
+          }
+          this.wake = undefined;
+          loop();
+        };
       });
     };
     loop();
@@ -59,6 +79,7 @@ export class WorkerRuntime {
     if (this.timer) {
       clearTimeout(this.timer);
     }
+    this.wake = undefined;
     const started = Date.now();
     while (this.inFlight > 0 && Date.now() - started < 15_000) {
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -67,24 +88,30 @@ export class WorkerRuntime {
 
   private async tick(): Promise<void> {
     try {
-      await internalGraphql(HEARTBEAT, {
-        input: {
-          workerInstanceId: this.instanceId,
-          hostname: hostname(),
-          version: process.env["WORKER_VERSION"] ?? "0.0.0",
-          maxConcurrent: this.maxConcurrent,
-          inFlight: this.inFlight,
-        },
-      });
-      this.lastContact = Date.now();
+      const now = Date.now();
+      if (shouldHeartbeat(now, this.lastHeartbeatAt)) {
+        await this.sendHeartbeat();
+      }
       const capacity = Math.max(0, this.maxConcurrent - this.inFlight);
-      if (!this.running || capacity === 0) {
+      if (
+        !this.running ||
+        capacity === 0 ||
+        !shouldLease({
+          now: Date.now(),
+          lastHeartbeatAt: this.lastHeartbeatAt,
+          lastLeaseAt: this.lastLeaseAt,
+          inFlight: this.inFlight,
+          leasedJobs: this.lastLeasedJobs,
+        })
+      ) {
         return;
       }
       const leased = await internalGraphql<{ leaseJobs: { jobs: LeasedJob[] } }>(LEASE, {
         input: { workerInstanceId: this.instanceId, capacity },
       });
       this.lastContact = Date.now();
+      this.lastLeaseAt = this.lastContact;
+      this.lastLeasedJobs = leased.leaseJobs.jobs.length;
       for (const job of leased.leaseJobs.jobs) {
         this.inFlight += 1;
         void this.runJob(job);
@@ -92,6 +119,20 @@ export class WorkerRuntime {
     } catch (error) {
       logger.error({ err: error, instanceId: this.instanceId }, "worker tick failed");
     }
+  }
+
+  private async sendHeartbeat(): Promise<void> {
+    await internalGraphql(HEARTBEAT, {
+      input: {
+        workerInstanceId: this.instanceId,
+        hostname: hostname(),
+        version: process.env["WORKER_VERSION"] ?? "0.0.0",
+        maxConcurrent: this.maxConcurrent,
+        inFlight: this.inFlight,
+      },
+    });
+    this.lastContact = Date.now();
+    this.lastHeartbeatAt = this.lastContact;
   }
 
   private async runJob(job: LeasedJob): Promise<void> {
@@ -117,6 +158,7 @@ export class WorkerRuntime {
       logger.error({ err: error, checkId: job.checkId }, "job failed");
     } finally {
       this.inFlight = Math.max(0, this.inFlight - 1);
+      this.wake?.();
     }
   }
 }

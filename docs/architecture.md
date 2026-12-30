@@ -117,14 +117,15 @@ sequenceDiagram
 
 ### Lease a súbeh workerov
 
-1. Worker hlási kapacitu (`inFlight`, `maxConcurrent`).
-2. `leaseJobs` v `BEGIN IMMEDIATE` transakcii:
+1. Worker hlási kapacitu (`inFlight`, `maxConcurrent`) heartbeat-om každých 10 s. Worker je stale po 30 s bez heartbeat-u.
+2. Voľný worker žiada `leaseJobs` každých 5 s. Keď drží joby, pýta si ďalšie každú 1 s a hneď po dokončení kontroly.
+3. `leaseJobs` v `BEGIN IMMEDIATE` transakcii:
    - vytvorí `CheckJob` pre monitory s `nextCheckAt <= now`, ktoré nie sú `PAUSED` a nemajú aktívny lease;
    - pridelí najviac `capacity` jobov volajúcemu workeru;
    - nastaví `leaseUntil = now + leaseTtl` (default 30 s).
-3. Unikátny čiastočný zámok: jeden monitor má najviac jeden job v stave `LEASED` s `leaseUntil > now`.
-4. Po expirácii lease môže job prevziať iný worker. Starý výsledok s pôvodným `checkId` sa prijme idempotentne, ale **neaplikuje sa**, ak už existuje novší aplikovaný výsledok (`appliedSequence`).
-5. Heartbeat monitory worker nekontroluje. `api` ich vyhodnotí interne, keď vyprší interval bez ohlásenia.
+4. Unikátny čiastočný zámok: jeden monitor má najviac jeden job v stave `LEASED` s `leaseUntil > now`.
+5. Po expirácii lease môže job prevziať iný worker. Starý výsledok s pôvodným `checkId` sa prijme idempotentne, ale **neaplikuje sa**, ak už existuje novší aplikovaný výsledok (`appliedSequence`).
+6. Heartbeat monitory worker nekontroluje. `api` ich vyhodnotí interne, keď vyprší interval bez ohlásenia.
 
 Viac inštancií workera nesmie vykonať tú istú kontrolu naraz — to zabezpečuje lease v SQLite, nie koordinácia medzi workermi.
 

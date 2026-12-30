@@ -14,6 +14,7 @@ import {
   MY_SESSIONS_QUERY,
   REVOKE_OTHER_SESSIONS,
   REVOKE_SESSION,
+  UPDATE_ALERT_POLICY,
   UPDATE_PROFILE,
   UPDATE_WORKSPACE,
   WORKSPACE_QUERY,
@@ -21,7 +22,7 @@ import {
 import { useTheme } from "./theme";
 import { errorMessage, notify } from "./toast";
 import type { AuditLogEntry, SessionInfo, User, Workspace } from "./types";
-import { Button, Field, TextInput, ui } from "./ui";
+import { Button, Checkbox, Field, TextInput, ui } from "./ui";
 
 function formatWhen(value: string | null | undefined): string {
   if (!value) {
@@ -77,6 +78,11 @@ export function SettingsPage({ user }: { user: User }) {
   });
   const [companyName, setCompanyName] = useState("");
   const [companyReady, setCompanyReady] = useState(false);
+  const [quietHoursEnabled, setQuietHoursEnabled] = useState(false);
+  const [quietHoursStart, setQuietHoursStart] = useState("22:00");
+  const [quietHoursEnd, setQuietHoursEnd] = useState("07:00");
+  const [publicStatusEnabled, setPublicStatusEnabled] = useState(true);
+  const [alertsReady, setAlertsReady] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [nameReady, setNameReady] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -89,7 +95,14 @@ export function SettingsPage({ user }: { user: User }) {
       setCompanyName(workspace.data.companyName);
       setCompanyReady(true);
     }
-  }, [companyReady, workspace.data]);
+    if (workspace.data && !alertsReady) {
+      setQuietHoursEnabled(workspace.data.quietHoursEnabled);
+      setQuietHoursStart(workspace.data.quietHoursStart);
+      setQuietHoursEnd(workspace.data.quietHoursEnd);
+      setPublicStatusEnabled(workspace.data.publicStatusEnabled);
+      setAlertsReady(true);
+    }
+  }, [alertsReady, companyReady, workspace.data]);
 
   useEffect(() => {
     if (me.data && !nameReady) {
@@ -117,6 +130,22 @@ export function SettingsPage({ user }: { user: User }) {
       notify.success("Názov firmy je uložený");
     },
     onError: (error) => notify.error("Firmu sa nepodarilo uložiť", errorMessage(error, "Skús to znova.")),
+  });
+
+  const saveAlerts = useMutation({
+    mutationFn: async () =>
+      gql(UPDATE_ALERT_POLICY, {
+        quietHoursEnabled,
+        quietHoursStart,
+        quietHoursEnd,
+        publicStatusEnabled,
+      }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["workspace"] });
+      await client.invalidateQueries({ queryKey: ["my-activity"] });
+      notify.success("Prevádzkové pravidlá sú uložené");
+    },
+    onError: (error) => notify.error("Pravidlá sa nepodarilo uložiť", errorMessage(error, "Skús to znova.")),
   });
 
   const savePassword = useMutation({
@@ -292,6 +321,55 @@ export function SettingsPage({ user }: { user: User }) {
           {profile.role === "ADMIN" ? (
             <Button type="submit" busy={saveCompany.isPending}>
               Uložiť firmu
+            </Button>
+          ) : null}
+        </form>
+
+        <form
+          className="settings-card"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            if (profile.role === "ADMIN") {
+              saveAlerts.mutate();
+            }
+          }}
+        >
+          <p className="kicker">Prevádzka</p>
+          <h2>Tichý režim a status</h2>
+          <p {...stylex.props(ui.muted)}>
+            V tichých hodinách DOWN a pripomienky počkajú do rána. Verejná stránka ukáže len názov a stav.
+          </p>
+          <Checkbox
+            label="Tichý režim"
+            checked={quietHoursEnabled}
+            disabled={profile.role !== "ADMIN"}
+            onChange={(event) => setQuietHoursEnabled(event.target.checked)}
+          />
+          <Field label="Od">
+            <TextInput
+              type="time"
+              value={quietHoursStart}
+              disabled={profile.role !== "ADMIN"}
+              onChange={(event) => setQuietHoursStart(event.target.value)}
+            />
+          </Field>
+          <Field label="Do">
+            <TextInput
+              type="time"
+              value={quietHoursEnd}
+              disabled={profile.role !== "ADMIN"}
+              onChange={(event) => setQuietHoursEnd(event.target.value)}
+            />
+          </Field>
+          <Checkbox
+            label="Verejná status stránka"
+            checked={publicStatusEnabled}
+            disabled={profile.role !== "ADMIN"}
+            onChange={(event) => setPublicStatusEnabled(event.target.checked)}
+          />
+          {profile.role === "ADMIN" ? (
+            <Button type="submit" busy={saveAlerts.isPending}>
+              Uložiť pravidlá
             </Button>
           ) : null}
         </form>

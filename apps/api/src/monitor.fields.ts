@@ -1,3 +1,4 @@
+import { Inject } from "@nestjs/common";
 import { Args, Parent, ResolveField, Resolver } from "@nestjs/graphql";
 import type { Monitor } from "@pulsewatch/db";
 import { decryptSecret } from "./crypto";
@@ -6,7 +7,7 @@ import { windowStart, type AvailabilityWindow } from "./window";
 
 @Resolver("Monitor")
 export class MonitorFieldsResolver {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   @ResolveField("headers")
   headers(

@@ -24,10 +24,15 @@ export async function internalGraphql<T>(query: string, variables?: Record<strin
         body: JSON.stringify({ query, variables }),
         signal: AbortSignal.timeout(Number(process.env["GRAPHQL_DEADLINE_MS"] ?? GRAPHQL_DEADLINE_MS)),
       });
+      const contentType = response.headers.get("content-type") ?? "";
+      const body = await response.text();
+      if (!contentType.includes("json")) {
+        throw new Error(`API returned ${response.status} without GraphQL JSON`);
+      }
       if (response.status >= 500) {
         throw new Error(`API ${response.status}`);
       }
-      const payload = (await response.json()) as { data?: T; errors?: Array<{ message: string }> };
+      const payload = JSON.parse(body) as { data?: T; errors?: Array<{ message: string }> };
       if (!response.ok || payload.errors?.length) {
         throw new Error(payload.errors?.[0]?.message ?? `API ${response.status}`);
       }

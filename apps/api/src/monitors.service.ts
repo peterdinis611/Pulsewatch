@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { MonitorType } from "@pulsewatch/db";
 import {
   DEFAULT_FAILURES_TO_DOWN,
@@ -31,13 +31,14 @@ export interface CreateMonitorInput {
   failuresToDown?: number;
   successesToUp?: number;
   reminderIntervalSeconds?: number | null;
+  showOnStatusPage?: boolean;
 }
 
 export type UpdateMonitorInput = Partial<Omit<CreateMonitorInput, "type">>;
 
 @Injectable()
 export class MonitorsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   async create(input: CreateMonitorInput) {
     this.assertInput(input.type, input.target, input.recipients);
@@ -55,6 +56,7 @@ export class MonitorsService {
         failuresToDown: input.failuresToDown ?? DEFAULT_FAILURES_TO_DOWN,
         successesToUp: input.successesToUp ?? DEFAULT_SUCCESSES_TO_UP,
         reminderIntervalSeconds: input.reminderIntervalSeconds ?? null,
+        showOnStatusPage: input.showOnStatusPage ?? true,
         heartbeatToken,
         status: "UNKNOWN",
         headers: {
@@ -93,6 +95,7 @@ export class MonitorsService {
           ...(input.reminderIntervalSeconds !== undefined
             ? { reminderIntervalSeconds: input.reminderIntervalSeconds }
             : {}),
+          ...(input.showOnStatusPage !== undefined ? { showOnStatusPage: input.showOnStatusPage } : {}),
         },
       });
       if (input.headers) {

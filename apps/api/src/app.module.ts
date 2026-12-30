@@ -14,6 +14,7 @@ import { PrismaModule } from "./prisma.module";
 import { PrismaService } from "./prisma.service";
 import { PublicResolvers, publicScalarResolvers } from "./public.resolvers";
 import { PubSub } from "./pubsub";
+import { OutboxService } from "./outbox.service";
 import { RuntimeService } from "./runtime.service";
 import { SchedulerService } from "./scheduler.service";
 import { WorkerFieldsResolver } from "./worker.fields";
@@ -41,6 +42,7 @@ interface GraphqlHttpContext {
         allowBatchedHttpRequests: false,
         csrfPrevention: true,
         validationRules: publicValidationRules,
+        plugins: [apolloCacheControlDisabled()],
         subscriptions: {
           "graphql-ws": {
             onConnect: (context: { extra?: unknown }) => {
@@ -77,6 +79,7 @@ interface GraphqlHttpContext {
     PubSub,
     MonitorsService,
     SchedulerService,
+    OutboxService,
     RuntimeService,
     PublicResolvers,
     MonitorFieldsResolver,
@@ -88,4 +91,11 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply(cookieParser()).forRoutes("*");
   }
+}
+
+function apolloCacheControlDisabled(): NonNullable<ApolloDriverConfig["plugins"]>[number] {
+  return {
+    __internal_plugin_id__: "CacheControl",
+    __is_disabled_plugin__: true,
+  } as NonNullable<ApolloDriverConfig["plugins"]>[number];
 }

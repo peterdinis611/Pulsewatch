@@ -67,6 +67,8 @@ export function CommandPalette({
       { id: "page-monitors", group: "Navigácia", label: "Monitory", hint: "2", keywords: "katalóg zoznam http ssl", run: () => onGo("/app/monitors") },
       { id: "page-new", group: "Navigácia", label: "Nový monitor", hint: "CRUD", keywords: "pridať vytvoriť", run: () => onGo("/app/monitors/new") },
       { id: "page-incidents", group: "Navigácia", label: "Výpadky", hint: "3", keywords: "incidenty downtime", run: () => onGo("/app/incidents") },
+      { id: "page-maintenance", group: "Navigácia", label: "Údržba", hint: "0", keywords: "okno plánovaný výpadok", run: () => onGo("/app/maintenance") },
+      { id: "page-status", group: "Navigácia", label: "Verejný stav", hint: "Stav", keywords: "status page verejná", run: () => onGo("/status") },
       { id: "page-emails", group: "Navigácia", label: "E-maily", hint: "4", keywords: "notifikácie inbox", run: () => onGo("/app/emails") },
       { id: "page-workers", group: "Navigácia", label: "Workery", hint: "5", keywords: "checker heartbeat", run: () => onGo("/app/workers") },
       { id: "page-docs", group: "Navigácia", label: "Dokumentácia", hint: "6", keywords: "docs návod", run: () => onGo("/docs") },

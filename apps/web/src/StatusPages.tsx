@@ -13,6 +13,7 @@ import {
   ME_QUERY,
   NOTIFICATION_QUERY,
   NOTIFICATIONS_QUERY,
+  ACKNOWLEDGE_INCIDENT,
   RESOLVE_INCIDENT,
 } from "./queries";
 import type { IncidentRecord, NotificationItem, PageInfo, User } from "./types";
@@ -103,38 +104,52 @@ export function IncidentsPage() {
           return typeof value === "number" ? `${Math.round(value / 1000)} s` : "stále otvorený";
         },
       },
-      ...(admin
-        ? [
-            {
-              id: "actions",
-              header: "Akcie",
-              enableSorting: false,
-              cell: ({ row }: { row: { original: IncidentRecord } }) => (
-                <div className="table-actions" onClick={(event) => event.stopPropagation()}>
-                  {row.original.status === "OPEN" ? (
-                    <Button
-                      tone="ghost"
-                      onClick={async () => {
-                        try {
-                          await gql(RESOLVE_INCIDENT, { id: row.original.id });
-                          notify.success("Incident vyriešený", row.original.monitorName);
-                          await client.invalidateQueries();
-                        } catch (err) {
-                          notify.error("Vyriešenie zlyhalo", errorMessage(err, "Skús to znova."));
-                        }
-                      }}
-                    >
-                      Vyriešiť
-                    </Button>
-                  ) : null}
-                  <Button tone="ghost" onClick={() => setPendingDelete(row.original)}>
-                    Zmazať
-                  </Button>
-                </div>
-              ),
-            } satisfies DataColumn<IncidentRecord>,
-          ]
-        : []),
+      {
+        id: "actions",
+        header: "Akcie",
+        enableSorting: false,
+        cell: ({ row }: { row: { original: IncidentRecord } }) => (
+          <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+            {row.original.status === "OPEN" && !row.original.acknowledgedAt ? (
+              <Button
+                tone="ghost"
+                onClick={async () => {
+                  try {
+                    await gql(ACKNOWLEDGE_INCIDENT, { id: row.original.id });
+                    notify.success("Incident potvrdený", "Pripomienky sa zastavia.");
+                    await client.invalidateQueries();
+                  } catch (err) {
+                    notify.error("Potvrdenie zlyhalo", errorMessage(err, "Skús to znova."));
+                  }
+                }}
+              >
+                Potvrdiť
+              </Button>
+            ) : null}
+            {admin && row.original.status === "OPEN" ? (
+              <Button
+                tone="ghost"
+                onClick={async () => {
+                  try {
+                    await gql(RESOLVE_INCIDENT, { id: row.original.id });
+                    notify.success("Incident vyriešený", row.original.monitorName);
+                    await client.invalidateQueries();
+                  } catch (err) {
+                    notify.error("Vyriešenie zlyhalo", errorMessage(err, "Skús to znova."));
+                  }
+                }}
+              >
+                Vyriešiť
+              </Button>
+            ) : null}
+            {admin ? (
+              <Button tone="ghost" onClick={() => setPendingDelete(row.original)}>
+                Zmazať
+              </Button>
+            ) : null}
+          </div>
+        ),
+      },
     ],
     [admin, client],
   );
@@ -147,11 +162,21 @@ export function IncidentsPage() {
           <h1 {...stylex.props(ui.h2)}>Incidenty</h1>
           <p {...stylex.props(ui.muted)}>Otvorené aj uzavreté výpadky s príčinou, trvaním a väzbou na monitor.</p>
         </div>
-        {admin ? (
-          <Button tone="danger" onClick={() => setConfirmAll(true)}>
-            Zmazať všetky
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button
+            tone="ghost"
+            onClick={() => {
+              window.location.href = "/export/incidents.csv";
+            }}
+          >
+            Export incidentov
           </Button>
-        ) : null}
+          {admin ? (
+            <Button tone="danger" onClick={() => setConfirmAll(true)}>
+              Zmazať všetky
+            </Button>
+          ) : null}
+        </div>
       </div>
       <div className="filter-bar cols-2 grid gap-2.5">
         <TextInput
@@ -296,6 +321,22 @@ export function IncidentDetailPage() {
         <Link to={`/app/monitors/${incident.monitorId}`}>
           <Button tone="ghost">Otvoriť monitor</Button>
         </Link>
+        {incident.status === "OPEN" && !incident.acknowledgedAt ? (
+          <Button
+            tone="ghost"
+            onClick={async () => {
+              try {
+                await gql(ACKNOWLEDGE_INCIDENT, { id: incident.id });
+                notify.success("Incident potvrdený", "Pripomienky sa zastavia.");
+                await client.invalidateQueries();
+              } catch (err) {
+                notify.error("Potvrdenie zlyhalo", errorMessage(err, "Skús to znova."));
+              }
+            }}
+          >
+            Potvrdiť
+          </Button>
+        ) : null}
         {me.data?.role === "ADMIN" && incident.status === "OPEN" ? (
           <Button
             onClick={async () => {
@@ -351,6 +392,12 @@ export function IncidentDetailPage() {
             <dd>{incident.endedAt ? formatWhen(incident.endedAt) : "ešte beží"}</dd>
             <dt>Príčina</dt>
             <dd>{incident.cause}</dd>
+            <dt>Potvrdenie</dt>
+            <dd>
+              {incident.acknowledgedAt
+                ? `${incident.acknowledgedByEmail ?? "tím"} · ${formatWhen(incident.acknowledgedAt)}`
+                : "ešte nepotvrdené"}
+            </dd>
           </dl>
         </article>
       </div>

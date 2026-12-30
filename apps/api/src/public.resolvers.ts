@@ -1,4 +1,5 @@
 import * as argon2 from "argon2";
+import { Inject } from "@nestjs/common";
 import { Args, Context, Mutation, Query, Resolver, Subscription } from "@nestjs/graphql";
 import { PrismaService } from "./prisma.service";
 import { PubSub } from "./pubsub";
@@ -19,13 +20,14 @@ import { hashToken, randomToken } from "./crypto";
 import { consumeRateLimit } from "./rate-limit";
 import { actorFromMetadata, auditSummary, writeAudit } from "./audit";
 import { clientAgent, clientIp, normalizeDisplayName, normalizeEmail, registrationOpen } from "./security";
+import { activeMaintenance, parseHm } from "./ops-policy";
 
 @Resolver("Monitor")
 export class PublicResolvers {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly pubsub: PubSub,
-    private readonly monitorsService: MonitorsService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(PubSub) private readonly pubsub: PubSub,
+    @Inject(MonitorsService) private readonly monitorsService: MonitorsService,
   ) {}
 
   @Query("me")
@@ -520,6 +522,99 @@ export class PublicResolvers {
     return workspace;
   }
 
+  @Mutation("updateAlertPolicy")
+  async updateAlertPolicy(
+    @Context() ctx: GqlContext,
+    @Args("quietHoursEnabled") quietHoursEnabled?: boolean,
+    @Args("quietHoursStart") quietHoursStart?: string,
+    @Args("quietHoursEnd") quietHoursEnd?: string,
+    @Args("publicStatusEnabled") publicStatusEnabled?: boolean,
+  ) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    const current = await this.ensureWorkspace();
+    const start = quietHoursStart ?? current.quietHoursStart;
+    const end = quietHoursEnd ?? current.quietHoursEnd;
+    if (parseHm(start) == null || parseHm(end) == null) {
+      throw graphqlError("BAD_USER_INPUT", "Tichý režim musí mať čas v tvare HH:MM.");
+    }
+    const workspace = await this.prisma.client.workspace.update({
+      where: { id: "default" },
+      data: {
+        ...(quietHoursEnabled !== undefined ? { quietHoursEnabled } : {}),
+        quietHoursStart: start,
+        quietHoursEnd: end,
+        ...(publicStatusEnabled !== undefined ? { publicStatusEnabled } : {}),
+      },
+    });
+    await writeAudit(this.prisma, actor, "workspace.alerts", "workspace", "default", {
+      quietHoursEnabled: workspace.quietHoursEnabled,
+      publicStatusEnabled: workspace.publicStatusEnabled,
+    });
+    return workspace;
+  }
+
+  @Mutation("createMaintenanceWindow")
+  async createMaintenanceWindow(
+    @Context() ctx: GqlContext,
+    @Args("title") title: string,
+    @Args("startsAt") startsAt: Date,
+    @Args("endsAt") endsAt: Date,
+    @Args("monitorId") monitorId?: string | null,
+  ) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    const name = normalizeDisplayName(title);
+    if (name.length < 2 || name.length > 80) {
+      throw graphqlError("BAD_USER_INPUT", "Názov údržby musí mať 2 až 80 znakov.");
+    }
+    if (!(startsAt instanceof Date) || Number.isNaN(startsAt.getTime()) || !(endsAt instanceof Date) || Number.isNaN(endsAt.getTime())) {
+      throw graphqlError("BAD_USER_INPUT", "Údržba potrebuje platný začiatok a koniec.");
+    }
+    if (endsAt.getTime() <= startsAt.getTime()) {
+      throw graphqlError("BAD_USER_INPUT", "Koniec údržby musí byť po začiatku.");
+    }
+    if (endsAt.getTime() - startsAt.getTime() > 14 * 24 * 60 * 60 * 1000) {
+      throw graphqlError("BAD_USER_INPUT", "Údržba môže trvať najviac 14 dní.");
+    }
+    if (monitorId) {
+      await this.monitorsService.requireMonitor(monitorId);
+    }
+    const row = await this.prisma.client.maintenanceWindow.create({
+      data: {
+        title: name,
+        startsAt,
+        endsAt,
+        monitorId: monitorId || null,
+      },
+      include: { monitor: { select: { name: true } } },
+    });
+    await writeAudit(this.prisma, actor, "maintenance.create", "maintenance", row.id, { name: row.title });
+    const now = Date.now();
+    return {
+      id: row.id,
+      monitorId: row.monitorId,
+      monitorName: row.monitor?.name ?? null,
+      title: row.title,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      active: row.startsAt.getTime() <= now && row.endsAt.getTime() > now,
+    };
+  }
+
+  @Mutation("deleteMaintenanceWindow")
+  async deleteMaintenanceWindow(@Context() ctx: GqlContext, @Args("id") id: string) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    const row = await this.prisma.client.maintenanceWindow.findUnique({ where: { id } });
+    if (!row) {
+      throw graphqlError("NOT_FOUND", "Údržbové okno sa nenašlo.");
+    }
+    await this.prisma.client.maintenanceWindow.delete({ where: { id } });
+    await writeAudit(this.prisma, actor, "maintenance.delete", "maintenance", id, { name: row.title });
+    return true;
+  }
+
   @Mutation("logout")
   async logout(@Context() ctx: GqlContext) {
     if (ctx.user) {
@@ -584,6 +679,30 @@ export class PublicResolvers {
     const removed = await this.monitorsService.remove(id);
     await writeAudit(this.prisma, actor, "monitor.delete", "monitor", monitor.id, { name: monitor.name });
     return removed;
+  }
+
+  @Mutation("acknowledgeIncident")
+  async acknowledgeIncident(@Context() ctx: GqlContext, @Args("id") id: string) {
+    const actor = requireUser(ctx);
+    requireCsrf(ctx);
+    const incident = await this.requireIncident(id);
+    if (incident.status !== "OPEN") {
+      throw graphqlError("BAD_USER_INPUT", "Potvrdiť sa dá len otvorený incident.");
+    }
+    if (incident.acknowledgedAt) {
+      return { ...incident, monitorName: incident.monitor.name };
+    }
+    const updated = await this.prisma.client.incident.update({
+      where: { id: incident.id },
+      data: { acknowledgedAt: new Date(), acknowledgedByEmail: actor.email },
+      include: { monitor: { select: { name: true } } },
+    });
+    const record = { ...updated, monitorName: updated.monitor.name };
+    this.pubsub.publish("incidentChanged", { incidentChanged: { incident: record } });
+    await writeAudit(this.prisma, actor, "incident.acknowledge", "incident", updated.id, {
+      name: updated.monitor.name,
+    });
+    return record;
   }
 
   @Mutation("resolveIncident")
@@ -721,6 +840,53 @@ export class PublicResolvers {
     };
   }
 
+  @Query("publicStatus")
+  async publicStatus() {
+    const workspace = await this.ensureWorkspace();
+    if (!workspace.publicStatusEnabled) {
+      return null;
+    }
+    const now = new Date();
+    const monitors = await this.prisma.client.monitor.findMany({
+      where: { deletedAt: null, showOnStatusPage: true },
+      orderBy: { name: "asc" },
+    });
+    const rows = await Promise.all(
+      monitors.map(async (monitor) => ({
+        name: monitor.name,
+        status: monitor.status,
+        lastCheckedAt: monitor.lastCheckedAt,
+        maintenance: await activeMaintenance(this.prisma, monitor.id, now),
+      })),
+    );
+    return {
+      companyName: workspace.companyName || "Pulsewatch",
+      updatedAt: now,
+      overall: overallStatus(rows.map((row) => row.status)),
+      monitors: rows,
+    };
+  }
+
+  @Query("maintenanceWindows")
+  async maintenanceWindows(@Context() ctx: GqlContext) {
+    requireUser(ctx);
+    const now = new Date();
+    const rows = await this.prisma.client.maintenanceWindow.findMany({
+      include: { monitor: { select: { name: true } } },
+      orderBy: { startsAt: "desc" },
+      take: 100,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      monitorId: row.monitorId,
+      monitorName: row.monitor?.name ?? null,
+      title: row.title,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      active: row.startsAt.getTime() <= now.getTime() && row.endsAt.getTime() > now.getTime(),
+    }));
+  }
+
   @Mutation("addTeamMember")
   async addTeamMember(
     @Context() ctx: GqlContext,
@@ -851,6 +1017,19 @@ export const publicScalarResolvers = {
   DateTime: dateTimeScalar,
   JSON: jsonScalar,
 };
+
+function overallStatus(statuses: Array<"UP" | "DOWN" | "PAUSED" | "UNKNOWN">): "UP" | "DOWN" | "PAUSED" | "UNKNOWN" {
+  if (statuses.some((status) => status === "DOWN")) {
+    return "DOWN";
+  }
+  if (statuses.some((status) => status === "UNKNOWN")) {
+    return "UNKNOWN";
+  }
+  if (statuses.length > 0 && statuses.every((status) => status === "PAUSED")) {
+    return "PAUSED";
+  }
+  return statuses.length === 0 ? "UNKNOWN" : "UP";
+}
 
 function teamMember(user: {
   id: string;

@@ -1,10 +1,11 @@
+import { Inject } from "@nestjs/common";
 import { Args, Parent, ResolveField, Resolver } from "@nestjs/graphql";
 import type { Worker } from "@pulsewatch/db";
 import { PrismaService } from "./prisma.service";
 
 @Resolver("Worker")
 export class WorkerFieldsResolver {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   @ResolveField("recentResults")
   async recentResults(@Parent() worker: Worker, @Args("limit") limit = 12) {

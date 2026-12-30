@@ -14,7 +14,64 @@ export const MY_ACTIVITY_QUERY = `
   }
 `;
 
-export const WORKSPACE_QUERY = `query Workspace { workspace { companyName } }`;
+export const WORKSPACE_QUERY = `
+  query Workspace {
+    workspace { companyName quietHoursEnabled quietHoursStart quietHoursEnd publicStatusEnabled }
+  }
+`;
+
+export const PUBLIC_STATUS_QUERY = `
+  query PublicStatus {
+    publicStatus {
+      companyName
+      updatedAt
+      overall
+      monitors { name status lastCheckedAt maintenance }
+    }
+  }
+`;
+
+export const MAINTENANCE_QUERY = `
+  query MaintenanceWindows {
+    maintenanceWindows { id monitorId monitorName title startsAt endsAt active }
+  }
+`;
+
+export const CREATE_MAINTENANCE = `
+  mutation CreateMaintenance($title: String!, $startsAt: DateTime!, $endsAt: DateTime!, $monitorId: ID) {
+    createMaintenanceWindow(title: $title, startsAt: $startsAt, endsAt: $endsAt, monitorId: $monitorId) { id }
+  }
+`;
+
+export const DELETE_MAINTENANCE = `mutation DeleteMaintenance($id: ID!) { deleteMaintenanceWindow(id: $id) }`;
+
+export const UPDATE_ALERT_POLICY = `
+  mutation UpdateAlertPolicy(
+    $quietHoursEnabled: Boolean
+    $quietHoursStart: String
+    $quietHoursEnd: String
+    $publicStatusEnabled: Boolean
+  ) {
+    updateAlertPolicy(
+      quietHoursEnabled: $quietHoursEnabled
+      quietHoursStart: $quietHoursStart
+      quietHoursEnd: $quietHoursEnd
+      publicStatusEnabled: $publicStatusEnabled
+    ) {
+      companyName
+      quietHoursEnabled
+      quietHoursStart
+      quietHoursEnd
+      publicStatusEnabled
+    }
+  }
+`;
+
+export const ACKNOWLEDGE_INCIDENT = `
+  mutation AcknowledgeIncident($id: ID!) {
+    acknowledgeIncident(id: $id) { id acknowledgedAt acknowledgedByEmail }
+  }
+`;
 
 export const LOGIN_MUTATION = `
   mutation Login($email: String!, $password: String!) {
@@ -59,7 +116,7 @@ export const MONITOR_QUERY = `
   query Monitor($id: ID!) {
     monitor(id: $id) {
       id name type target status intervalSeconds timeoutMs httpMethod expectedStatus searchText
-      failuresToDown successesToUp reminderIntervalSeconds heartbeatUrl lastCheckedAt lastLatencyMs pausedAt
+      failuresToDown successesToUp reminderIntervalSeconds showOnStatusPage heartbeatUrl lastCheckedAt lastLatencyMs pausedAt
       lastHeartbeatAt nextCheckAt consecutiveFailures consecutiveSuccesses appliedSequence
       createdAt updatedAt
       headers { name sensitive value }
@@ -106,14 +163,14 @@ export const INCIDENTS_QUERY = `
   query Incidents($filter: IncidentListFilter, $page: Int, $pageSize: Int) {
     incidents(filter: $filter, page: $page, pageSize: $pageSize) {
       page { total page pageSize pageCount }
-      items { id monitorId monitorName status cause startedAt endedAt durationMs }
+      items { id monitorId monitorName status cause startedAt endedAt durationMs acknowledgedAt acknowledgedByEmail }
     }
   }
 `;
 
 export const INCIDENT_QUERY = `
   query Incident($id: ID!) {
-    incident(id: $id) { id monitorId monitorName status cause startedAt endedAt durationMs }
+    incident(id: $id) { id monitorId monitorName status cause startedAt endedAt durationMs acknowledgedAt acknowledgedByEmail }
   }
 `;
 

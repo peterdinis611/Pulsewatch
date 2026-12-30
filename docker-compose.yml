@@ -16,6 +16,7 @@ services:
       API_PORT: "3000"
       SERVICE_TOKEN: ${SERVICE_TOKEN:-dev-service-token}
       PUBLIC_API_URL: http://localhost:3000
+      NOTIFIER_GRAPHQL_URL: http://notifier:3002/graphql
       WORKER_STALE_MS: "30000"
     volumes:
       - sqlite-data:/data

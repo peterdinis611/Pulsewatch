@@ -1,9 +1,10 @@
+import { Inject } from "@nestjs/common";
 import { Parent, ResolveField, Resolver } from "@nestjs/graphql";
 import { PrismaService } from "./prisma.service";
 
 @Resolver("Notification")
 export class NotificationFieldsResolver {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   @ResolveField("deliveries")
   deliveries(@Parent() notification: { id: string; deliveries?: unknown[] }) {

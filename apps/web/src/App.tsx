@@ -89,6 +89,8 @@ const EmailDetailPage = lazyPage(async () => ({ default: (await import("./Status
 const TeamPage = lazyPage(async () => ({ default: (await import("./TeamPages")).TeamPage }));
 const AuditPage = lazyPage(async () => ({ default: (await import("./TeamPages")).AuditPage }));
 const SettingsPage = lazyPage(async () => ({ default: (await import("./SettingsPage")).SettingsPage }));
+const MaintenancePage = lazyPage(async () => ({ default: (await import("./MaintenancePage")).MaintenancePage }));
+const PublicStatusPage = lazyPage(async () => ({ default: (await import("./PublicStatusPage")).PublicStatusPage }));
 const WorkersPage = lazyPage(async () => ({ default: (await import("./WorkerPages")).WorkersPage }));
 const WorkerDetailPage = lazyPage(async () => ({ default: (await import("./WorkerPages")).WorkerDetailPage }));
 
@@ -156,6 +158,7 @@ export function App() {
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/docs" element={<DocsApp />} />
       <Route path="/docs/*" element={<DocsApp />} />
+      <Route path="/status" element={<PublicStatusPage />} />
       <Route path="/500" element={<ServerErrorPage />} />
       <Route path="/app" element={<RequireAuth />}>
         <Route index element={<OverviewPage />} />
@@ -167,6 +170,7 @@ export function App() {
         <Route path="workers/:id" element={<WorkerDetailPage />} />
         <Route path="incidents" element={<IncidentsPage />} />
         <Route path="incidents/:id" element={<IncidentDetailPage />} />
+        <Route path="maintenance" element={<MaintenancePage />} />
         <Route path="emails" element={<EmailsPage />} />
         <Route path="emails/:id" element={<EmailDetailPage />} />
         <Route path="team" element={<TeamPage />} />
@@ -217,6 +221,7 @@ function LandingPage() {
             <a href="#stavy">Stavy</a>
             <a href="#emaily">E-maily</a>
             <a href="#faq">Otázky</a>
+            <Link to="/status">Stav služieb</Link>
             <Link to="/docs">Dokumentácia</Link>
           </nav>
           <div className="header-actions">
@@ -256,6 +261,9 @@ function LandingPage() {
             <a href="#faq" onClick={() => setLandingOpen(false)}>
               Otázky
             </a>
+            <Link to="/status" onClick={() => setLandingOpen(false)}>
+              Stav služieb
+            </Link>
             <Link to="/docs" onClick={() => setLandingOpen(false)}>
               Dokumentácia
             </Link>
@@ -959,7 +967,9 @@ function Shell({ user }: { user: User }) {
             ? "Tím"
             : location.pathname.startsWith("/app/audit")
               ? "Audit"
-              : location.pathname.startsWith("/app/settings")
+              : location.pathname.startsWith("/app/maintenance")
+                ? "Údržba"
+                : location.pathname.startsWith("/app/settings")
                 ? "Nastavenia"
                 : location.pathname === "/app" || location.pathname === "/app/"
                   ? "Prehľad"
@@ -1055,6 +1065,7 @@ function Shell({ user }: { user: User }) {
       { hotkey: "7", callback: () => navigate("/app/team"), options: { enabled: !commandOpen } },
       { hotkey: "8", callback: () => navigate("/app/audit"), options: { enabled: !commandOpen } },
       { hotkey: "9", callback: () => navigate("/app/settings"), options: { enabled: !commandOpen } },
+      { hotkey: "0", callback: () => navigate("/app/maintenance"), options: { enabled: !commandOpen } },
     ],
     { preventDefault: true },
   );
@@ -1188,6 +1199,10 @@ function Shell({ user }: { user: User }) {
           <AlertTriangle size={18} />
           <span className="side-text">Výpadky</span>
           {openIncidents > 0 ? <span className="side-badge down">{openIncidents}</span> : null}
+        </NavLink>
+        <NavLink to="/app/maintenance" data-tip="Údržba  0" aria-label="Údržba">
+          <Clock3 size={18} />
+          <span className="side-text">Údržba</span>
         </NavLink>
         <NavLink to="/app/emails" data-tip="E-maily  4" aria-label="E-maily">
           <Mail size={18} />

@@ -25,6 +25,10 @@ export interface SessionInfo {
 
 export interface Workspace {
   companyName: string;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  publicStatusEnabled: boolean;
 }
 
 export interface Monitor {
@@ -41,6 +45,7 @@ export interface Monitor {
   failuresToDown: number;
   successesToUp: number;
   reminderIntervalSeconds: number | null;
+  showOnStatusPage: boolean;
   headers: Array<{ name: string; sensitive: boolean; value: string | null }>;
   recipients: Array<{ email: string }>;
   heartbeatUrl: string | null;
@@ -63,6 +68,8 @@ export interface Incident {
   startedAt: string;
   endedAt: string | null;
   durationMs: number | null;
+  acknowledgedAt?: string | null;
+  acknowledgedByEmail?: string | null;
 }
 
 export interface WorkerNode {

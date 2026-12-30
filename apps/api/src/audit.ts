@@ -41,6 +41,14 @@ export function auditSummary(action: string, metadataJson: string | null): strin
       return `Zmazal monitor ${name ?? ""}`.trim();
     case "incident.resolve":
       return `Vyriešil incident ${name ?? ""}`.trim();
+    case "incident.acknowledge":
+      return `Potvrdil incident ${name ?? ""}`.trim();
+    case "maintenance.create":
+      return `Naplánoval údržbu ${name ?? ""}`.trim();
+    case "maintenance.delete":
+      return `Zrušil údržbu ${name ?? ""}`.trim();
+    case "workspace.alerts":
+      return "Upravil tichý režim alebo verejnú status stránku";
     case "incident.delete":
       return `Zmazal incident ${name ?? ""}`.trim();
     case "incident.delete_all":

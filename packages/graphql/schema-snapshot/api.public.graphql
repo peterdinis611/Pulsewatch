@@ -89,6 +89,34 @@ type SessionInfo {
 
 type Workspace {
   companyName: String!
+  quietHoursEnabled: Boolean!
+  quietHoursStart: String!
+  quietHoursEnd: String!
+  publicStatusEnabled: Boolean!
+}
+
+type PublicMonitor {
+  name: String!
+  status: MonitorStatus!
+  lastCheckedAt: DateTime
+  maintenance: Boolean!
+}
+
+type PublicStatus {
+  companyName: String!
+  updatedAt: DateTime!
+  overall: MonitorStatus!
+  monitors: [PublicMonitor!]!
+}
+
+type MaintenanceWindow {
+  id: ID!
+  monitorId: ID
+  monitorName: String
+  title: String!
+  startsAt: DateTime!
+  endsAt: DateTime!
+  active: Boolean!
 }
 
 type AuthPayload {
@@ -148,6 +176,8 @@ type Incident {
   startedAt: DateTime!
   endedAt: DateTime
   durationMs: Int
+  acknowledgedAt: DateTime
+  acknowledgedByEmail: String
 }
 
 type Monitor {
@@ -175,6 +205,7 @@ type Monitor {
   consecutiveSuccesses: Int!
   appliedSequence: Int!
   pausedAt: DateTime
+  showOnStatusPage: Boolean!
   createdAt: DateTime!
   updatedAt: DateTime!
   openIncident: Incident
@@ -207,6 +238,8 @@ type IncidentRecord {
   startedAt: DateTime!
   endedAt: DateTime
   durationMs: Int
+  acknowledgedAt: DateTime
+  acknowledgedByEmail: String
 }
 
 type IncidentConnection {
@@ -323,6 +356,7 @@ input CreateMonitorInput {
   failuresToDown: Int = 3
   successesToUp: Int = 2
   reminderIntervalSeconds: Int
+  showOnStatusPage: Boolean
 }
 
 input UpdateMonitorInput {
@@ -338,6 +372,7 @@ input UpdateMonitorInput {
   failuresToDown: Int
   successesToUp: Int
   reminderIntervalSeconds: Int
+  showOnStatusPage: Boolean
 }
 
 type SendTestEmailPayload {
@@ -407,6 +442,8 @@ type Query {
   worker(id: ID!): Worker
   teamMembers: [TeamMember!]!
   auditLogs(filter: AuditLogFilter, page: Int = 1, pageSize: Int = 12): AuditLogConnection!
+  publicStatus: PublicStatus
+  maintenanceWindows: [MaintenanceWindow!]!
 }
 
 type Mutation {
@@ -420,6 +457,7 @@ type Mutation {
   resumeMonitor(id: ID!): Monitor!
   deleteMonitor(id: ID!): Boolean!
   resolveIncident(id: ID!): IncidentRecord!
+  acknowledgeIncident(id: ID!): IncidentRecord!
   deleteIncident(id: ID!): Boolean!
   deleteAllIncidents: Int!
   sendTestEmail(monitorId: ID!): SendTestEmailPayload!
@@ -431,6 +469,14 @@ type Mutation {
   revokeSession(id: ID!): Boolean!
   revokeOtherSessions: Boolean!
   updateWorkspace(companyName: String!): Workspace!
+  updateAlertPolicy(
+    quietHoursEnabled: Boolean
+    quietHoursStart: String
+    quietHoursEnd: String
+    publicStatusEnabled: Boolean
+  ): Workspace!
+  createMaintenanceWindow(title: String!, startsAt: DateTime!, endsAt: DateTime!, monitorId: ID): MaintenanceWindow!
+  deleteMaintenanceWindow(id: ID!): Boolean!
 }
 
 type Subscription {

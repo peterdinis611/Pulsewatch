@@ -21,6 +21,7 @@
     "@pulsewatch/shared": "workspace:*",
     "dotenv": "18.0.10",
     "graphql": "17.1.0",
+    "nodemailer": "7.0.11",
     "pino": "10.4.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
@@ -30,6 +31,7 @@
     "@types/express": "5.0.6",
     "@types/jest": "30.0.0",
     "@types/node": "26.6.12",
+    "@types/nodemailer": "7.0.4",
     "eslint": "10.17.0",
     "jest": "30.5.2",
     "ts-jest": "29.4.16",

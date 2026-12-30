@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { AppModule } from "./app.module";
 import { mountInternalGraphql } from "./internal-http";
+import { mountOpsHttp } from "./ops-http";
 import { logger } from "./logger";
 import { PrismaService } from "./prisma.service";
 import { seedUsers } from "./seed";
@@ -33,16 +34,31 @@ async function bootstrap(): Promise<void> {
     const correlationId = incoming && incoming.length > 0 ? incoming : createCorrelationId();
     req.headers[CORRELATION_HEADER] = correlationId;
     res.setHeader(CORRELATION_HEADER, correlationId);
-    logger.info({ correlationId, method: req.method, path: req.path }, "request");
+    if (req.path !== "/internal/graphql") {
+      logger.info({ correlationId, method: req.method, path: req.path }, "request");
+    }
     next();
   });
   mountInternalGraphql(app);
+  mountOpsHttp(app);
 
   const prisma = app.get(PrismaService);
   await seedUsers(prisma);
 
   const port = Number(process.env["API_PORT"] ?? 3000);
-  const server = await app.listen(port);
+  let server: Awaited<ReturnType<typeof app.listen>>;
+  try {
+    server = await app.listen(port);
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    const message = error instanceof Error ? error.message : String(error);
+    if (code === "EADDRINUSE" || message.includes("EADDRINUSE")) {
+      logger.error({ port }, "api port is already in use");
+      process.exit(1);
+    }
+    throw error;
+  }
   server.maxHeadersCount = 100;
   server.headersTimeout = 10_000;
   server.requestTimeout = 30_000;

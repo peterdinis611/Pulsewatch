@@ -12,9 +12,17 @@ import { NotifierResolvers, notifierScalarResolvers } from "./notifier.resolvers
       path: "/graphql",
       typePaths: [schemaPath("notifier")],
       resolvers: notifierScalarResolvers,
+      plugins: [apolloCacheControlDisabled()],
     }),
   ],
   controllers: [HealthController],
   providers: [NotifierResolvers],
 })
 export class AppModule {}
+
+function apolloCacheControlDisabled(): NonNullable<ApolloDriverConfig["plugins"]>[number] {
+  return {
+    __internal_plugin_id__: "CacheControl",
+    __is_disabled_plugin__: true,
+  } as NonNullable<ApolloDriverConfig["plugins"]>[number];
+}

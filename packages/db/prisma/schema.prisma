@@ -94,9 +94,13 @@ model User {
 }
 
 model Workspace {
-  id          String   @id
-  companyName String
-  updatedAt   DateTime @updatedAt
+  id                  String   @id
+  companyName         String
+  quietHoursEnabled   Boolean  @default(false)
+  quietHoursStart     String   @default("22:00")
+  quietHoursEnd       String   @default("07:00")
+  publicStatusEnabled Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
 }
 
 model Session {
@@ -139,6 +143,8 @@ model Monitor {
   lastLatencyMs            Int?
   pausedAt                 DateTime?
   deletedAt                DateTime?
+  showOnStatusPage         Boolean        @default(true)
+  incidentHold             Boolean        @default(false)
   createdAt                DateTime       @default(now())
   updatedAt                DateTime       @updatedAt
 
@@ -150,6 +156,7 @@ model Monitor {
   dailyStats    MonitorDailyStat[]
   sslObservations SslObservation[]
   outbox        NotificationOutbox[]
+  maintenanceWindows MaintenanceWindow[]
 
   @@index([status, nextCheckAt])
   @@index([deletedAt])
@@ -226,13 +233,16 @@ model Incident {
   id         String         @id @default(uuid())
   monitorId  String
   monitor    Monitor        @relation(fields: [monitorId], references: [id], onDelete: Cascade)
-  status     IncidentStatus @default(OPEN)
-  cause      String
-  startedAt  DateTime
-  endedAt    DateTime?
-  durationMs Int?
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
+  status               IncidentStatus @default(OPEN)
+  cause                String
+  startedAt            DateTime
+  endedAt              DateTime?
+  durationMs           Int?
+  acknowledgedAt       DateTime?
+  acknowledgedByEmail  String?
+  lastReminderAt       DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
   outbox NotificationOutbox[]
 
@@ -316,6 +326,19 @@ model MonitorDailyStat {
   latencyP95Ms       Int?
 
   @@unique([monitorId, day])
+}
+
+model MaintenanceWindow {
+  id        String    @id @default(uuid())
+  monitorId String?
+  monitor   Monitor?  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  title     String
+  startsAt  DateTime
+  endsAt    DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([startsAt, endsAt])
+  @@index([monitorId])
 }
 
 model AuditLog {
