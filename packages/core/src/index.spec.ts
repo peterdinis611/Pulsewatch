@@ -62,4 +62,16 @@ describe("applyCheckResult", () => {
     expect(result.applied).toBe(false);
     expect(result.ignoredReason).toBe("STALE");
   });
+
+  it("closes an open outage after recovering from UNKNOWN", () => {
+    const result = applyCheckResult({
+      ...base,
+      status: "UNKNOWN",
+      success: true,
+      consecutiveFailures: 3,
+      consecutiveSuccesses: 1,
+    });
+    expect(result.status).toBe("UP");
+    expect(result.closeIncident).toBe(true);
+  });
 });

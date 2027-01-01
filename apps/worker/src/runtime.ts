@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { internalGraphql } from "./api";
 import { executeJob, type LeasedJob } from "./checks";
 import { logger } from "./logger";
+import { WORKER_STALE_MS } from "@pulsewatch/shared";
 import { nextPollDelayMs, shouldHeartbeat, shouldLease } from "./schedule";
 
 const HEARTBEAT = `
@@ -37,6 +38,7 @@ export class WorkerRuntime {
   private lastLeasedJobs = 0;
   private timer: NodeJS.Timeout | undefined;
   private wake: (() => void) | undefined;
+  private wakeRequested = false;
 
   constructor(
     readonly instanceId = process.env["WORKER_INSTANCE_ID"] ?? "worker-1",
@@ -44,7 +46,7 @@ export class WorkerRuntime {
   ) {}
 
   get ready(): boolean {
-    return this.lastContact > 0 && Date.now() - this.lastContact < 30_000;
+    return this.lastContact > 0 && Date.now() - this.lastContact < WORKER_STALE_MS;
   }
 
   start(): void {
@@ -54,13 +56,16 @@ export class WorkerRuntime {
         if (!this.running) {
           return;
         }
-        const delay = nextPollDelayMs({
-          now: Date.now(),
-          lastHeartbeatAt: this.lastHeartbeatAt,
-          lastLeaseAt: this.lastLeaseAt,
-          inFlight: this.inFlight,
-          leasedJobs: this.lastLeasedJobs,
-        });
+        const delay = this.wakeRequested
+          ? 0
+          : nextPollDelayMs({
+              now: Date.now(),
+              lastHeartbeatAt: this.lastHeartbeatAt,
+              lastLeaseAt: this.lastLeaseAt,
+              inFlight: this.inFlight,
+              leasedJobs: this.lastLeasedJobs,
+            });
+        this.wakeRequested = false;
         this.timer = setTimeout(loop, delay);
         this.wake = () => {
           if (this.timer) {
@@ -72,6 +77,12 @@ export class WorkerRuntime {
       });
     };
     loop();
+  }
+
+  requestWake(): void {
+    this.wakeRequested = true;
+    this.lastLeaseAt = 0;
+    this.wake?.();
   }
 
   async stop(): Promise<void> {

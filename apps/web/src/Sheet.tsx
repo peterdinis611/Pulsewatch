@@ -10,6 +10,7 @@ export function Sheet({
   children,
   tone = "card",
   id,
+  className,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -17,6 +18,7 @@ export function Sheet({
   children: ReactNode;
   tone?: "card" | "side";
   id?: string;
+  className?: string;
 }) {
   const titleId = useId();
   const reduce = useReducedMotion();
@@ -62,7 +64,7 @@ export function Sheet({
       {open ? (
         <motion.div
           key="sheet"
-          className="sheet-root"
+          className={`sheet-root${className ? ` ${className}-root` : ""}`}
           role="presentation"
           initial={reduce ? false : { opacity: 1 }}
           animate={{ opacity: 1 }}
@@ -79,7 +81,7 @@ export function Sheet({
             onClick={() => onOpenChange(false)}
           />
           <motion.div
-            className={`sheet-panel${tone === "side" ? " sheet-side" : ""}`}
+            className={`sheet-panel${tone === "side" ? " sheet-side" : ""}${className ? ` ${className}` : ""}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}

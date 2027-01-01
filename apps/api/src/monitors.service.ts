@@ -32,6 +32,8 @@ export interface CreateMonitorInput {
   successesToUp?: number;
   reminderIntervalSeconds?: number | null;
   showOnStatusPage?: boolean;
+  groupName?: string | null;
+  tags?: string[] | null;
 }
 
 export type UpdateMonitorInput = Partial<Omit<CreateMonitorInput, "type">>;
@@ -57,6 +59,7 @@ export class MonitorsService {
         successesToUp: input.successesToUp ?? DEFAULT_SUCCESSES_TO_UP,
         reminderIntervalSeconds: input.reminderIntervalSeconds ?? null,
         showOnStatusPage: input.showOnStatusPage ?? true,
+        groupName: normalizeGroup(input.groupName),
         heartbeatToken,
         status: "UNKNOWN",
         headers: {
@@ -69,8 +72,11 @@ export class MonitorsService {
         recipients: {
           create: uniqueEmails(input.recipients).map((email) => ({ email })),
         },
+        tags: {
+          create: normalizeTags(input.tags).map((name) => ({ name })),
+        },
       },
-      include: { headers: true, recipients: true },
+      include: monitorInclude,
     });
   }
 
@@ -96,8 +102,15 @@ export class MonitorsService {
             ? { reminderIntervalSeconds: input.reminderIntervalSeconds }
             : {}),
           ...(input.showOnStatusPage !== undefined ? { showOnStatusPage: input.showOnStatusPage } : {}),
+          ...(input.groupName !== undefined ? { groupName: normalizeGroup(input.groupName) } : {}),
         },
       });
+      if (input.tags) {
+        await tx.monitorTag.deleteMany({ where: { monitorId: id } });
+        await tx.monitorTag.createMany({
+          data: normalizeTags(input.tags).map((name) => ({ monitorId: id, name })),
+        });
+      }
       if (input.headers) {
         const previous = await tx.monitorHeader.findMany({ where: { monitorId: id } });
         const previousByName = new Map(previous.map((header) => [header.name, header]));
@@ -133,7 +146,7 @@ export class MonitorsService {
     return this.prisma.client.monitor.update({
       where: { id },
       data: { status: "PAUSED", pausedAt: new Date() },
-      include: { headers: true, recipients: true },
+      include: monitorInclude,
     });
   }
 
@@ -142,7 +155,51 @@ export class MonitorsService {
     return this.prisma.client.monitor.update({
       where: { id },
       data: { status: "UNKNOWN", pausedAt: null, nextCheckAt: new Date() },
-      include: { headers: true, recipients: true },
+      include: monitorInclude,
+    });
+  }
+
+  async clone(id: string, name?: string | null, target?: string | null) {
+    const source = await this.requireMonitor(id);
+    const nextName = (name ?? `${source.name} kópia`).trim();
+    if (nextName.length < 2 || nextName.length > 80) {
+      throw graphqlError("BAD_USER_INPUT", "Názov kópie musí mať 2 až 80 znakov.");
+    }
+    return this.create({
+      name: nextName,
+      type: source.type,
+      target: source.type === "HEARTBEAT" ? null : (target ?? source.target),
+      intervalSeconds: source.intervalSeconds,
+      timeoutMs: source.timeoutMs,
+      ...(source.httpMethod ? { httpMethod: source.httpMethod } : {}),
+      expectedStatus: source.expectedStatus,
+      searchText: source.searchText,
+      recipients: source.recipients.map((item) => item.email),
+      failuresToDown: source.failuresToDown,
+      successesToUp: source.successesToUp,
+      reminderIntervalSeconds: source.reminderIntervalSeconds,
+      showOnStatusPage: source.showOnStatusPage,
+      groupName: source.groupName,
+      tags: source.tags.map((item) => item.name),
+      headers: source.headers.map((header) => ({
+        name: header.name,
+        value: "",
+        sensitive: header.sensitive,
+      })),
+    }).then(async (created) => {
+      if (source.headers.length === 0) {
+        return created;
+      }
+      await this.prisma.client.monitorHeader.deleteMany({ where: { monitorId: created.id } });
+      await this.prisma.client.monitorHeader.createMany({
+        data: source.headers.map((header) => ({
+          monitorId: created.id,
+          name: header.name,
+          valueEncrypted: header.valueEncrypted,
+          sensitive: header.sensitive,
+        })),
+      });
+      return this.requireMonitor(created.id);
     });
   }
 
@@ -158,7 +215,7 @@ export class MonitorsService {
   async requireMonitor(id: string) {
     const monitor = await this.prisma.client.monitor.findFirst({
       where: { id, deletedAt: null },
-      include: { headers: true, recipients: true },
+      include: monitorInclude,
     });
     if (!monitor) {
       throw graphqlError("NOT_FOUND", "Monitor not found");
@@ -176,6 +233,32 @@ export class MonitorsService {
   }
 }
 
+const monitorInclude = { headers: true, recipients: true, tags: true } as const;
+
 function uniqueEmails(emails: string[]): string[] {
   return [...new Set(emails.map((email) => email.normalize("NFKC").trim().toLowerCase()).filter(Boolean))];
+}
+
+export function normalizeGroup(value: string | null | undefined): string | null {
+  const group = value?.normalize("NFKC").trim() ?? "";
+  if (!group) {
+    return null;
+  }
+  if (group.length > 40) {
+    throw graphqlError("BAD_USER_INPUT", "Skupina môže mať najviac 40 znakov.");
+  }
+  return group;
+}
+
+export function normalizeTags(tags: string[] | null | undefined): string[] {
+  const unique = [...new Set((tags ?? []).map((tag) => tag.normalize("NFKC").trim()).filter(Boolean))];
+  if (unique.length > 8) {
+    throw graphqlError("BAD_USER_INPUT", "Monitor môže mať najviac 8 štítkov.");
+  }
+  for (const tag of unique) {
+    if (tag.length > 24) {
+      throw graphqlError("BAD_USER_INPUT", "Štítok môže mať najviac 24 znakov.");
+    }
+  }
+  return unique;
 }

@@ -26,6 +26,18 @@ export class MonitorFieldsResolver {
     return monitor.recipients ?? [];
   }
 
+  @ResolveField("tags")
+  async tags(@Parent() monitor: Monitor & { tags?: Array<{ name: string }> }) {
+    if (monitor.tags) {
+      return monitor.tags.map((tag) => tag.name);
+    }
+    const rows = await this.prisma.client.monitorTag.findMany({
+      where: { monitorId: monitor.id },
+      orderBy: { name: "asc" },
+    });
+    return rows.map((row) => row.name);
+  }
+
   @ResolveField("heartbeatUrl")
   heartbeatUrl(@Parent() monitor: Monitor): string | null {
     if (!monitor.heartbeatToken) {

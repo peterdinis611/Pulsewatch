@@ -116,7 +116,7 @@ export const MONITOR_QUERY = `
   query Monitor($id: ID!) {
     monitor(id: $id) {
       id name type target status intervalSeconds timeoutMs httpMethod expectedStatus searchText
-      failuresToDown successesToUp reminderIntervalSeconds showOnStatusPage heartbeatUrl lastCheckedAt lastLatencyMs pausedAt
+      failuresToDown successesToUp reminderIntervalSeconds showOnStatusPage groupName tags heartbeatUrl lastCheckedAt lastLatencyMs pausedAt
       lastHeartbeatAt nextCheckAt consecutiveFailures consecutiveSuccesses appliedSequence
       createdAt updatedAt
       headers { name sensitive value }
@@ -151,7 +151,7 @@ export const MONITORS_PAGE_QUERY = `
       page { total page pageSize pageCount }
       items {
         id name type target status lastCheckedAt lastLatencyMs intervalSeconds timeoutMs
-        failuresToDown successesToUp
+        failuresToDown successesToUp groupName tags
         recipients { email }
         openIncident { id cause startedAt }
       }
@@ -170,7 +170,12 @@ export const INCIDENTS_QUERY = `
 
 export const INCIDENT_QUERY = `
   query Incident($id: ID!) {
-    incident(id: $id) { id monitorId monitorName status cause startedAt endedAt durationMs acknowledgedAt acknowledgedByEmail }
+    incident(id: $id) {
+      id monitorId monitorName status cause startedAt endedAt durationMs
+      acknowledgedAt acknowledgedByEmail resolvedByEmail
+      notes { id body authorEmail createdAt }
+      timeline { id kind actorEmail message createdAt }
+    }
   }
 `;
 
@@ -227,6 +232,14 @@ export const UPDATE_MONITOR = `
 export const PAUSE_MONITOR = `mutation Pause($id: ID!) { pauseMonitor(id: $id) { id status } }`;
 export const RESUME_MONITOR = `mutation Resume($id: ID!) { resumeMonitor(id: $id) { id status } }`;
 export const DELETE_MONITOR = `mutation Delete($id: ID!) { deleteMonitor(id: $id) }`;
+export const RUN_MONITOR_CHECK = `mutation RunMonitorCheck($id: ID!) { runMonitorCheck(id: $id) { id lastCheckedAt status } }`;
+export const CLONE_MONITOR = `mutation CloneMonitor($id: ID!, $name: String, $target: String) { cloneMonitor(id: $id, name: $name, target: $target) { id name } }`;
+export const ADD_INCIDENT_NOTE = `
+  mutation AddIncidentNote($incidentId: ID!, $body: String!) {
+    addIncidentNote(incidentId: $incidentId, body: $body) { id body authorEmail createdAt }
+  }
+`;
+export const MONITOR_GROUPS_QUERY = `query MonitorGroups { monitorGroups monitorTags }`;
 export const RESOLVE_INCIDENT = `
   mutation ResolveIncident($id: ID!) {
     resolveIncident(id: $id) { id status endedAt durationMs }

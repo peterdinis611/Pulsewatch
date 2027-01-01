@@ -5,6 +5,7 @@ import { clientIp } from "./security";
 import { consumeRateLimit } from "./rate-limit";
 import { PrismaService } from "./prisma.service";
 import { SchedulerService } from "./scheduler.service";
+import { loadPublicStatus, statusBadgeSvg } from "./public-status";
 
 const TOKEN = /^[a-f0-9]{32,64}$/;
 
@@ -34,6 +35,14 @@ export function mountOpsHttp(app: INestApplication): void {
 
   http.post("/heartbeat/:token", heartbeat);
   http.get("/heartbeat/:token", heartbeat);
+
+  http.get("/public/status-badge.svg", async (_req: Request, res: Response) => {
+    const status = await loadPublicStatus(prisma);
+    res.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.status(200).send(statusBadgeSvg(status));
+  });
 
   http.get("/export/checks.csv", async (req: Request, res: Response) => {
     if (!(await requireExportUser(prisma, req, res))) {

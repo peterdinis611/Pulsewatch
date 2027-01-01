@@ -7,6 +7,7 @@ import { MissPulse, Spinner } from "./feedback";
 import { NOTIFICATIONS_QUERY } from "./queries";
 import type { NotificationItem, PageInfo } from "./types";
 import { StatusPill } from "./ui";
+import { UI_REFETCH_MS } from "./poll";
 
 const TYPE_LABEL: Record<NotificationItem["type"], string> = {
   DOWN: "Výpadok",
@@ -37,7 +38,7 @@ export function NotificationsMenu({
           pageSize: 8,
         })
       ).notifications,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
 
   useEffect(() => {

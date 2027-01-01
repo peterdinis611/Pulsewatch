@@ -22,7 +22,7 @@ async function bootstrap(): Promise<void> {
     {
       port,
       instanceId: process.env["WORKER_INSTANCE_ID"] ?? "worker-1",
-      api: process.env["API_INTERNAL_GRAPHQL_URL"] ?? "http://localhost:3000/internal/graphql",
+      api: process.env["API_INTERNAL_GRAPHQL_URL"] ?? "auto",
     },
     "worker listening",
   );

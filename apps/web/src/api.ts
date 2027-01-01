@@ -46,11 +46,16 @@ export async function gql<T>(query: string, variables?: Record<string, unknown>)
     data?: T;
     errors?: Array<{ message: string; extensions?: { code?: string } }>;
   };
+  const contentType = response.headers.get("content-type") ?? "";
   try {
     payload = (await response.json()) as typeof payload;
   } catch {
     throw new ApiError(
-      response.status >= 500 ? "Server momentálne neodpovedá." : "Neplatná odpoveď servera.",
+      contentType.includes("json")
+        ? response.status >= 500
+          ? "Server momentálne neodpovedá."
+          : "Neplatná odpoveď servera."
+        : "Pulsewatch API neodpovedá. Skontroluj, či beží backend.",
       response.status >= 500 ? "INTERNAL" : "UNKNOWN",
     );
   }

@@ -1,17 +1,20 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pause, Pencil, Play, Plus, Trash2 } from "pulsoicon-react";
+import { Copy, Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from "pulsoicon-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import * as stylex from "@stylexjs/stylex";
 import { gql } from "./api";
 import {
+  CLONE_MONITOR,
   CREATE_MONITOR,
   DELETE_MONITOR,
+  MONITOR_GROUPS_QUERY,
   MONITOR_QUERY,
   MONITORS_PAGE_QUERY,
   PAUSE_MONITOR,
   RESUME_MONITOR,
+  RUN_MONITOR_CHECK,
   TEST_EMAIL,
   UPDATE_MONITOR,
 } from "./queries";
@@ -19,6 +22,7 @@ import type { HeaderDraft, Monitor, MonitorDetail, MonitorStatus, MonitorType, P
 import { Button, Checkbox, Field, Gauge, Select, StatusPill, TextInput, ui } from "./ui";
 import { EmptyState, ErrorState, LoadingBlock, Pager } from "./feedback";
 import { copyText, errorMessage, notify } from "./toast";
+import { UI_REFETCH_MS } from "./poll";
 
 function cardClass(extra?: string): string {
   const base = stylex.props(ui.card).className ?? "";
@@ -52,27 +56,35 @@ export function MonitorsPage() {
   const client = useQueryClient();
   const [status, setStatus] = useState<MonitorStatus | "">("");
   const [type, setType] = useState<MonitorType | "">("");
+  const [groupName, setGroupName] = useState("");
+  const [tag, setTag] = useState("");
   const [search, setSearch] = useState("");
+  const taxonomy = useQuery({
+    queryKey: ["monitor-taxonomy"],
+    queryFn: async () => gql<{ monitorGroups: string[]; monitorTags: string[] }>(MONITOR_GROUPS_QUERY),
+  });
   const [debouncedSearch] = useDebouncedValue(search, { wait: 280 });
   const [page, setPage] = useState(1);
   useEffect(() => {
     setPage(1);
   }, [debouncedSearch]);
   const monitors = useQuery({
-    queryKey: ["monitors", { status, type, search: debouncedSearch, page }],
+    queryKey: ["monitors", { status, type, groupName, tag, search: debouncedSearch, page }],
     queryFn: async () =>
       (
         await gql<{ monitorsPage: { items: Monitor[]; page: PageInfo } }>(MONITORS_PAGE_QUERY, {
           filter: {
             status: status || undefined,
             type: type || undefined,
+            groupName: groupName || undefined,
+            tag: tag || undefined,
             search: debouncedSearch || undefined,
           },
           page,
           pageSize: 8,
         })
       ).monitorsPage,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
 
   return (
@@ -100,7 +112,7 @@ export function MonitorsPage() {
           ) : null}
         </div>
       </div>
-      <div className="filter-bar cols-3 grid gap-2.5">
+      <div className="filter-bar cols-5 grid gap-2.5">
         <TextInput
           placeholder="Hľadať podľa názvu"
           value={search}
@@ -138,6 +150,32 @@ export function MonitorsPage() {
           <option>SSL</option>
           <option>HEARTBEAT</option>
         </Select>
+        <Select
+          value={groupName}
+          aria-label="Skupina"
+          onChange={(e) => {
+            setGroupName(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Skupina</option>
+          {(taxonomy.data?.monitorGroups ?? []).map((group) => (
+            <option key={group}>{group}</option>
+          ))}
+        </Select>
+        <Select
+          value={tag}
+          aria-label="Štítok"
+          onChange={(e) => {
+            setTag(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Štítok</option>
+          {(taxonomy.data?.monitorTags ?? []).map((item) => (
+            <option key={item}>{item}</option>
+          ))}
+        </Select>
       </div>
       {monitors.isLoading && !monitors.data ? <LoadingBlock label="Načítavam monitory" /> : null}
       <div className="card-grid grid gap-4">
@@ -155,6 +193,16 @@ export function MonitorsPage() {
               <Link to={`/app/monitors/${monitor.id}`}>{monitor.name}</Link>
             </h2>
             <p className="monitor-target">{monitor.target || "heartbeat"}</p>
+            {monitor.groupName || (monitor.tags && monitor.tags.length > 0) ? (
+              <div className="chip-row monitor-tags">
+                {monitor.groupName ? <span className="chip">{monitor.groupName}</span> : null}
+                {(monitor.tags ?? []).map((item) => (
+                  <span className="chip" key={item}>
+                    {item}
+                  </span>
+                ))}
+              </div>
+            ) : null}
             <dl className="monitor-meta">
               <div>
                 <dt>Interval</dt>
@@ -181,6 +229,38 @@ export function MonitorsPage() {
                     <Pencil size={16} /> Upraviť
                   </Button>
                 </Link>
+                {monitor.type !== "HEARTBEAT" && monitor.status !== "PAUSED" ? (
+                  <Button
+                    tone="ghost"
+                    onClick={async () => {
+                      try {
+                        await gql(RUN_MONITOR_CHECK, { id: monitor.id });
+                        notify.info("Kontrola zaradená", monitor.name);
+                        await client.invalidateQueries();
+                      } catch (err) {
+                        notify.error("Kontrola sa nespustila", errorMessage(err, "Skús to znova."));
+                      }
+                    }}
+                  >
+                    <RefreshCw size={16} /> Overiť
+                  </Button>
+                ) : null}
+                <Button
+                  tone="ghost"
+                  onClick={async () => {
+                    try {
+                      const cloned = await gql<{ cloneMonitor: { id: string; name: string } }>(CLONE_MONITOR, {
+                        id: monitor.id,
+                      });
+                      notify.success("Monitor skopírovaný", cloned.cloneMonitor.name);
+                      await client.invalidateQueries();
+                    } catch (err) {
+                      notify.error("Kópia zlyhala", errorMessage(err, "Skús to znova."));
+                    }
+                  }}
+                >
+                  <Copy size={16} /> Kópia
+                </Button>
                 <Button
                   tone="ghost"
                   onClick={async () => {
@@ -234,7 +314,7 @@ export function MonitorDetailPage() {
     queryKey: ["monitor", id],
     enabled: Boolean(id),
     queryFn: async () => (await gql<{ monitor: MonitorDetail | null }>(MONITOR_QUERY, { id })).monitor,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const data = monitor.data;
   if (monitor.isLoading) {
@@ -272,6 +352,35 @@ export function MonitorDetailPage() {
           <Link to={`/app/monitors/${data.id}/edit`}>
             <Button tone="ghost">Upraviť</Button>
           </Link>
+          {data.type !== "HEARTBEAT" && data.status !== "PAUSED" ? (
+            <Button
+              onClick={async () => {
+                try {
+                  await gql(RUN_MONITOR_CHECK, { id: data.id });
+                  notify.info("Kontrola zaradená", "Worker ju vezme hneď.");
+                  await client.invalidateQueries();
+                } catch (err) {
+                  notify.error("Kontrola sa nespustila", errorMessage(err, "Skús to znova."));
+                }
+              }}
+            >
+              <RefreshCw size={16} /> Spustiť kontrolu
+            </Button>
+          ) : null}
+          <Button
+            tone="ghost"
+            onClick={async () => {
+              try {
+                const cloned = await gql<{ cloneMonitor: { id: string; name: string } }>(CLONE_MONITOR, { id: data.id });
+                notify.success("Monitor skopírovaný", cloned.cloneMonitor.name);
+                navigate(`/app/monitors/${cloned.cloneMonitor.id}/edit`);
+              } catch (err) {
+                notify.error("Kópia zlyhala", errorMessage(err, "Skús to znova."));
+              }
+            }}
+          >
+            <Copy size={16} /> Skopírovať
+          </Button>
           <Button
             tone="ghost"
             onClick={async () => {
@@ -445,6 +554,12 @@ export function MonitorDetailPage() {
             {data.expectedStatus != null ? <span className="chip">HTTP {data.expectedStatus}</span> : null}
             {data.searchText ? <span className="chip">Hľadá „{data.searchText}“</span> : null}
             {data.reminderIntervalSeconds ? <span className="chip">Pripomienka {data.reminderIntervalSeconds}s</span> : null}
+            {data.groupName ? <span className="chip">{data.groupName}</span> : null}
+            {(data.tags ?? []).map((item) => (
+              <span className="chip" key={item}>
+                {item}
+              </span>
+            ))}
           </div>
           {data.heartbeatUrl ? (
             <p {...stylex.props(ui.muted)} style={{ marginBottom: 0 }}>
@@ -595,6 +710,7 @@ export function MonitorFormPage() {
   const { id } = useParams();
   const me = useMe();
   const navigate = useNavigate();
+  const client = useQueryClient();
   const existing = useQuery({
     queryKey: ["monitor", id],
     enabled: Boolean(id),
@@ -615,6 +731,9 @@ export function MonitorFormPage() {
   const [successesToUp, setSuccessesToUp] = useState(2);
   const [reminderIntervalSeconds, setReminderIntervalSeconds] = useState<number | "">("");
   const [showOnStatusPage, setShowOnStatusPage] = useState(true);
+  const [groupName, setGroupName] = useState("");
+  const [tagDraft, setTagDraft] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -642,6 +761,8 @@ export function MonitorFormPage() {
     setSuccessesToUp(loaded.successesToUp);
     setReminderIntervalSeconds(loaded.reminderIntervalSeconds ?? "");
     setShowOnStatusPage(loaded.showOnStatusPage);
+    setGroupName(loaded.groupName ?? "");
+    setTags(loaded.tags ?? []);
   }, [existing.data]);
 
   if (me.isLoading) {
@@ -665,6 +786,8 @@ export function MonitorFormPage() {
     successesToUp,
     reminderIntervalSeconds: reminderIntervalSeconds === "" ? null : Number(reminderIntervalSeconds),
     showOnStatusPage,
+    groupName: groupName.trim() ? groupName.trim() : null,
+    tags,
   };
 
   return (
@@ -681,12 +804,14 @@ export function MonitorFormPage() {
             if (id) {
               await gql(UPDATE_MONITOR, { id, input: payload });
               notify.success("Monitor uložený", name);
+              await client.invalidateQueries();
               navigate(`/app/monitors/${id}`);
             } else {
               const created = await gql<{ createMonitor: { id: string } }>(CREATE_MONITOR, {
                 input: { ...payload, type },
               });
               notify.success("Monitor vytvorený", name);
+              await client.invalidateQueries();
               navigate(`/app/monitors/${created.createMonitor.id}`);
             }
           } catch (err) {
@@ -723,6 +848,42 @@ export function MonitorFormPage() {
               ) : (
                 <p {...stylex.props(ui.muted)}>Heartbeat dostane unikátnu URL po uložení.</p>
               )}
+              <Field label="Skupina">
+                <TextInput value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="napr. Platby" />
+              </Field>
+              <Field label="Štítky">
+                <div className="chip-row" style={{ marginBottom: 8 }}>
+                  {tags.map((item) => (
+                    <span className="chip" key={item}>
+                      {item}
+                      <button type="button" onClick={() => setTags(tags.filter((tag) => tag !== item))}>
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <TextInput
+                    value={tagDraft}
+                    placeholder="produkcia"
+                    onChange={(e) => setTagDraft(e.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    tone="ghost"
+                    onClick={() => {
+                      const next = tagDraft.trim();
+                      if (!next || tags.includes(next) || tags.length >= 8) {
+                        return;
+                      }
+                      setTags([...tags, next]);
+                      setTagDraft("");
+                    }}
+                  >
+                    Pridať
+                  </Button>
+                </div>
+              </Field>
               {type === "HTTP" ? (
                 <>
                   <Field label="HTTP metóda">

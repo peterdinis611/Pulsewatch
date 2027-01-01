@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import "dotenv/config";
 import { NestFactory } from "@nestjs/core";
-import { CORRELATION_HEADER, SERVICE_TOKEN_HEADER, createCorrelationId } from "@pulsewatch/shared";
+import { CORRELATION_HEADER, LOG_SUMMARY_MS, SERVICE_TOKEN_HEADER, createCorrelationId } from "@pulsewatch/shared";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { AppModule } from "./app.module";
@@ -12,10 +12,23 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
   const expectedToken = process.env["SERVICE_TOKEN"] ?? "dev-service-token";
 
+  let traffic = 0;
+  const summaryTimer = setInterval(() => {
+    if (traffic === 0) {
+      return;
+    }
+    logger.info({ requests: traffic }, "minute traffic");
+    traffic = 0;
+  }, LOG_SUMMARY_MS);
+  summaryTimer.unref();
+
   app.use((req: Request, res: Response, next: NextFunction) => {
     const incoming = req.header(CORRELATION_HEADER);
     const correlationId = incoming && incoming.length > 0 ? incoming : createCorrelationId();
     res.setHeader(CORRELATION_HEADER, correlationId);
+    if (req.path !== "/health") {
+      traffic += 1;
+    }
 
     if (req.path === "/graphql") {
       const token = req.header(SERVICE_TOKEN_HEADER);
@@ -27,7 +40,6 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    logger.info({ correlationId, method: req.method, path: req.path }, "request");
     next();
   });
 

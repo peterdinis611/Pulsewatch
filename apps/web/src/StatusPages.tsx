@@ -14,15 +14,34 @@ import {
   NOTIFICATION_QUERY,
   NOTIFICATIONS_QUERY,
   ACKNOWLEDGE_INCIDENT,
+  ADD_INCIDENT_NOTE,
   RESOLVE_INCIDENT,
 } from "./queries";
 import type { IncidentRecord, NotificationItem, PageInfo, User } from "./types";
 import { DataTable, type DataColumn } from "./DataTable";
 import { Button, Select, StatusPill, TextInput, ui } from "./ui";
 import { copyText, errorMessage, notify } from "./toast";
+import { UI_REFETCH_MS } from "./poll";
 
 function formatWhen(value: string | null | undefined): string {
   return value ? new Date(value).toLocaleString() : "—";
+}
+
+function timelineLabel(kind: string): string {
+  switch (kind) {
+    case "OPENED":
+      return "Výpadok začal";
+    case "ACKNOWLEDGED":
+      return "Potvrdené";
+    case "NOTE":
+      return "Poznámka";
+    case "RESOLVED":
+      return "Vyriešené";
+    case "RECOVERED":
+      return "Obnovené";
+    default:
+      return kind;
+  }
 }
 
 function formatWhenShort(value: string | null | undefined): string {
@@ -80,7 +99,7 @@ export function IncidentsPage() {
           pageSize: 8,
         })
       ).incidents,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const columns = useMemo<Array<DataColumn<IncidentRecord>>>(
     () => [
@@ -289,6 +308,7 @@ export function IncidentDetailPage() {
     queryFn: async () => (await gql<{ me: User | null }>(ME_QUERY)).me,
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [note, setNote] = useState("");
   const query = useQuery({
     queryKey: ["incident", id],
     enabled: Boolean(id),
@@ -383,24 +403,72 @@ export function IncidentDetailPage() {
         </article>
         <article className={`${stylex.props(ui.card).className ?? ""} span-2`} {...stylex.props(ui.card)}>
           <p className="kicker">Časová os</p>
-          <dl className="detail-dl">
+          <ol className="incident-timeline">
+            {(incident.timeline ?? []).map((item) => (
+              <li key={item.id} className={`incident-timeline-item kind-${item.kind.toLowerCase()}`}>
+                <span className="incident-timeline-dot" />
+                <div>
+                  <strong>{timelineLabel(item.kind)}</strong>
+                  <p>{item.message}</p>
+                  <small>
+                    {item.actorEmail ? `${item.actorEmail} · ` : ""}
+                    {formatWhen(item.createdAt)}
+                  </small>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <dl className="detail-dl" style={{ marginTop: 18 }}>
             <dt>ID</dt>
             <dd>{incident.id}</dd>
             <dt>Začiatok</dt>
             <dd>{formatWhen(incident.startedAt)}</dd>
             <dt>Koniec</dt>
             <dd>{incident.endedAt ? formatWhen(incident.endedAt) : "ešte beží"}</dd>
-            <dt>Príčina</dt>
-            <dd>{incident.cause}</dd>
             <dt>Potvrdenie</dt>
             <dd>
               {incident.acknowledgedAt
                 ? `${incident.acknowledgedByEmail ?? "tím"} · ${formatWhen(incident.acknowledgedAt)}`
                 : "ešte nepotvrdené"}
             </dd>
+            <dt>Vyriešenie</dt>
+            <dd>
+              {incident.resolvedByEmail
+                ? `${incident.resolvedByEmail} · ${formatWhen(incident.endedAt)}`
+                : incident.endedAt
+                  ? `obnova služby · ${formatWhen(incident.endedAt)}`
+                  : "ešte beží"}
+            </dd>
           </dl>
         </article>
       </div>
+      <form
+        className="incident-note-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          try {
+            await gql(ADD_INCIDENT_NOTE, { incidentId: incident.id, body: note });
+            setNote("");
+            notify.success("Poznámka uložená", incident.monitorName);
+            await client.invalidateQueries({ queryKey: ["incident", id] });
+          } catch (err) {
+            notify.error("Poznámka sa neuložila", errorMessage(err, "Skús to znova."));
+          }
+        }}
+      >
+        <p className="kicker">Tímová poznámka</p>
+        <p {...stylex.props(ui.muted)}>Napíš, čo ste skúšali. Ostane na časovej osi pre celý tím.</p>
+        <textarea
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          minLength={2}
+          maxLength={500}
+          rows={3}
+          placeholder="Restartovali sme gateway, čakáme na DNS."
+          required
+        />
+        <Button type="submit">Pridať poznámku</Button>
+      </form>
       {confirmDelete ? (
         <div {...stylex.props(ui.overlay)} role="dialog" aria-modal="true" aria-labelledby="delete-detail-title">
           <div {...stylex.props(ui.card)} style={{ width: "min(420px, 100%)" }}>
@@ -458,7 +526,7 @@ export function EmailsPage() {
           pageSize: 8,
         })
       ).notifications,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const columns = useMemo<Array<DataColumn<NotificationItem>>>(
     () => [

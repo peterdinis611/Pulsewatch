@@ -1,7 +1,7 @@
 import { sileo } from "sileo";
 
 function fill(): string {
-  return document.documentElement.dataset.theme === "dark" ? "#24262e" : "#f4f6fb";
+  return document.documentElement.dataset.theme === "dark" ? "#343a46" : "#ffffff";
 }
 
 export const notify = {

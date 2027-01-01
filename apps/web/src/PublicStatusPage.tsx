@@ -4,8 +4,10 @@ import * as stylex from "@stylexjs/stylex";
 import { gql } from "./api";
 import { EmptyState, ErrorState, LoadingBlock } from "./feedback";
 import { PUBLIC_STATUS_QUERY } from "./queries";
-import { StatusPill, ui } from "./ui";
+import { copyText } from "./toast";
+import { Button, StatusPill, ui } from "./ui";
 import type { MonitorStatus } from "./types";
+import { UI_REFETCH_MS } from "./poll";
 
 interface PublicStatus {
   companyName: string;
@@ -19,6 +21,11 @@ interface PublicStatus {
   }>;
 }
 
+function badgeSnippet(): string {
+  const origin = window.location.origin;
+  return `<a href="${origin}/status"><img src="${origin}/public/status-badge.svg" alt="Stav služieb" width="248" height="28"></a>`;
+}
+
 const OVERALL: Record<MonitorStatus, string> = {
   UP: "Všetky služby bežia",
   DOWN: "Niektorá služba nebeží",
@@ -30,7 +37,7 @@ export function PublicStatusPage() {
   const query = useQuery({
     queryKey: ["public-status"],
     queryFn: async () => (await gql<{ publicStatus: PublicStatus | null }>(PUBLIC_STATUS_QUERY)).publicStatus,
-    refetchInterval: 15_000,
+    refetchInterval: UI_REFETCH_MS,
   });
 
   return (
@@ -79,6 +86,18 @@ export function PublicStatusPage() {
           {query.data.monitors.length === 0 ? (
             <EmptyState title="Žiadne verejné služby" copy="Na status stránke zatiaľ nie je žiadny monitor." />
           ) : null}
+          <section className="status-badge-embed">
+            <p className="kicker">Badge pre firemný web</p>
+            <h2>Vložiteľný stav služieb</h2>
+            <p>
+              Obrázok sa obnoví pri každom načítaní. Na firemný web stačí vložiť tento kód, bez prihlásenia a bez iframe.
+            </p>
+            <img src="/public/status-badge.svg" alt="Aktuálny verejný stav" width={248} height={28} />
+            <pre>{badgeSnippet()}</pre>
+            <Button tone="ghost" onClick={() => void copyText(badgeSnippet(), "Kód badge")}>
+              Kopírovať kód
+            </Button>
+          </section>
         </>
       ) : null}
     </div>

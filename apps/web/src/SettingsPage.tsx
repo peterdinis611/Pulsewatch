@@ -20,7 +20,7 @@ import {
   WORKSPACE_QUERY,
 } from "./queries";
 import { useTheme } from "./theme";
-import { errorMessage, notify } from "./toast";
+import { copyText, errorMessage, notify } from "./toast";
 import type { AuditLogEntry, SessionInfo, User, Workspace } from "./types";
 import { Button, Checkbox, Field, TextInput, ui } from "./ui";
 
@@ -367,6 +367,25 @@ export function SettingsPage({ user }: { user: User }) {
             disabled={profile.role !== "ADMIN"}
             onChange={(event) => setPublicStatusEnabled(event.target.checked)}
           />
+          {publicStatusEnabled ? (
+            <div className="status-badge-embed compact">
+              <p className="kicker">Badge na firemný web</p>
+              <img src="/public/status-badge.svg" alt="Aktuálny verejný stav" width={248} height={28} />
+              <pre>{`<a href="${window.location.origin}/status"><img src="${window.location.origin}/public/status-badge.svg" alt="Stav služieb" width="248" height="28"></a>`}</pre>
+              <Button
+                type="button"
+                tone="ghost"
+                onClick={() =>
+                  void copyText(
+                    `<a href="${window.location.origin}/status"><img src="${window.location.origin}/public/status-badge.svg" alt="Stav služieb" width="248" height="28"></a>`,
+                    "Kód badge",
+                  )
+                }
+              >
+                Kopírovať kód
+              </Button>
+            </div>
+          ) : null}
           {profile.role === "ADMIN" ? (
             <Button type="submit" busy={saveAlerts.isPending}>
               Uložiť pravidlá

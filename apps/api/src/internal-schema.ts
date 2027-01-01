@@ -8,7 +8,7 @@ export function createInternalRoot(prisma: PrismaService, scheduler: SchedulerSe
   const schema = buildSchema(readSchema("api.internal"));
   const dateTime = schema.getType("DateTime");
   if (dateTime instanceof GraphQLScalarType) {
-    dateTime.serialize = (value: unknown) => {
+    dateTime.coerceOutputValue = (value: unknown) => {
       if (value instanceof Date) {
         return value.toISOString();
       }
@@ -17,13 +17,13 @@ export function createInternalRoot(prisma: PrismaService, scheduler: SchedulerSe
       }
       throw new TypeError("DateTime must be a Date or ISO string");
     };
-    dateTime.parseValue = (value: unknown) => {
+    dateTime.coerceInputValue = (value: unknown) => {
       if (typeof value !== "string") {
         throw new TypeError("DateTime must be an ISO string");
       }
       return new Date(value);
     };
-    dateTime.parseLiteral = (ast) => {
+    dateTime.coerceInputLiteral = (ast) => {
       if (ast.kind !== Kind.STRING) {
         throw new TypeError("DateTime must be an ISO string");
       }
@@ -63,7 +63,7 @@ export function createInternalRoot(prisma: PrismaService, scheduler: SchedulerSe
           lastHeartbeatAt: now,
         },
       });
-      const staleMs = Number(process.env["WORKER_STALE_MS"] ?? 30_000);
+      const staleMs = Number(process.env["WORKER_STALE_MS"] ?? 180_000);
       pubsub.publish("workerStatusChanged", {
         workerStatusChanged: {
           ...worker,

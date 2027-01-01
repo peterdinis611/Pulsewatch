@@ -112,7 +112,7 @@ export function applyCheckResult(input: ApplyCheckInput): ApplyCheckOutput {
     applied: true,
     ignoredReason: null,
     openIncident: status === "DOWN" && input.status !== "DOWN",
-    closeIncident: status === "UP" && input.status === "DOWN",
+    closeIncident: status === "UP" && (input.status === "DOWN" || input.status === "UNKNOWN"),
   };
 }
 

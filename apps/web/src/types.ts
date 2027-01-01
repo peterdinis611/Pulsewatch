@@ -46,6 +46,8 @@ export interface Monitor {
   successesToUp: number;
   reminderIntervalSeconds: number | null;
   showOnStatusPage: boolean;
+  groupName?: string | null;
+  tags?: string[];
   headers: Array<{ name: string; sensitive: boolean; value: string | null }>;
   recipients: Array<{ email: string }>;
   heartbeatUrl: string | null;
@@ -70,6 +72,22 @@ export interface Incident {
   durationMs: number | null;
   acknowledgedAt?: string | null;
   acknowledgedByEmail?: string | null;
+  resolvedByEmail?: string | null;
+}
+
+export interface IncidentNote {
+  id: string;
+  body: string;
+  authorEmail: string;
+  createdAt: string;
+}
+
+export interface IncidentTimelineItem {
+  id: string;
+  kind: string;
+  actorEmail: string | null;
+  message: string;
+  createdAt: string;
 }
 
 export interface WorkerNode {
@@ -131,6 +149,8 @@ export interface OverviewStats {
 
 export interface IncidentRecord extends Incident {
   monitorName: string;
+  notes?: IncidentNote[];
+  timeline?: IncidentTimelineItem[];
 }
 
 export interface NotificationDelivery {

@@ -17,7 +17,8 @@ services:
       SERVICE_TOKEN: ${SERVICE_TOKEN:-dev-service-token}
       PUBLIC_API_URL: http://localhost:3000
       NOTIFIER_GRAPHQL_URL: http://notifier:3002/graphql
-      WORKER_STALE_MS: "30000"
+      WORKER_STALE_MS: "180000"
+      WORKER_WAKE_URLS: http://worker:3001,http://worker-b:3001
     volumes:
       - sqlite-data:/data
     healthcheck:

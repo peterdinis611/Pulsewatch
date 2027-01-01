@@ -63,6 +63,7 @@ import {
 import type { IncidentRecord, Monitor, NotificationItem, OverviewStats, PageInfo, User, WorkerNode, Workspace } from "./types";
 import { ThemeToggle } from "./theme";
 import { Button, Field, StatusPill, TextInput, ui } from "./ui";
+import { UI_REFETCH_MS } from "./poll";
 
 function lazyPage<Props extends object>(loader: () => Promise<{ default: ComponentType<Props> }>) {
   return lazy(async () => {
@@ -195,11 +196,30 @@ function BrandLockup({ to, subtitle }: { to: string; subtitle: string }) {
   );
 }
 
+const LANDING_SECTIONS = [
+  { id: "typy", label: "Kontroly", hint: "HTTP, TCP, ping, SSL" },
+  { id: "tok", label: "Priebeh", hint: "Od merania po e-mail" },
+  { id: "stavy", label: "Stavy", hint: "Hore, dole, pauza" },
+  { id: "emaily", label: "E-maily", hint: "Výpadok, obnova, test" },
+  { id: "faq", label: "Otázky", hint: "Časté odpovede" },
+] as const;
+
+function scrollToLandingSection(id: string, reduceMotion: boolean) {
+  const target = document.getElementById(id);
+  if (!target) {
+    return;
+  }
+  target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  history.replaceState(null, "", `#${id}`);
+}
+
 function LandingPage() {
   const [landingOpen, setLandingOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("");
+  const reduceMotion = useReducedMotion() ?? false;
 
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 981px)");
+    const media = window.matchMedia("(min-width: 1181px)");
     const sync = () => {
       if (media.matches) {
         setLandingOpen(false);
@@ -210,19 +230,73 @@ function LandingPage() {
     return () => media.removeEventListener("change", sync);
   }, []);
 
+  useEffect(() => {
+    const ids = LANDING_SECTIONS.map((item) => item.id);
+    const nodes = ids
+      .map((id) => document.getElementById(id))
+      .filter((node): node is HTMLElement => node !== null);
+    if (nodes.length === 0) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (visible?.target.id) {
+          setActiveSection(visible.target.id);
+        }
+      },
+      { rootMargin: "-28% 0px -58% 0px", threshold: [0.15, 0.35, 0.6] },
+    );
+    for (const node of nodes) {
+      observer.observe(node);
+    }
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const id = window.location.hash.replace("#", "");
+    if (!id) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => scrollToLandingSection(id, reduceMotion));
+    return () => window.cancelAnimationFrame(frame);
+  }, [reduceMotion]);
+
+  function goToSection(id: string) {
+    setLandingOpen(false);
+    window.requestAnimationFrame(() => scrollToLandingSection(id, reduceMotion));
+  }
+
   return (
     <div className="landing-frame min-h-screen">
+      <a className="skip-link" href="#obsah">
+        Preskočiť na obsah
+      </a>
       <div className="landing-wrap mx-auto w-full">
-        <header className="app-nav landing-head" style={{ paddingInline: 0, background: "transparent" }}>
+        <header className="app-nav landing-head">
           <BrandLockup to="/" subtitle="Jeden tím · živé stavy" />
           <nav className="landing-nav landing-nav-desktop" aria-label="Landing">
-            <a href="#typy">Typy</a>
-            <a href="#tok">Tok</a>
-            <a href="#stavy">Stavy</a>
-            <a href="#emaily">E-maily</a>
-            <a href="#faq">Otázky</a>
-            <Link to="/status">Stav služieb</Link>
-            <Link to="/docs">Dokumentácia</Link>
+            <div className="landing-nav-group">
+              {LANDING_SECTIONS.map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  aria-current={activeSection === item.id ? "location" : undefined}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    goToSection(item.id);
+                  }}
+                >
+                  {item.label}
+                </a>
+              ))}
+            </div>
+            <div className="landing-nav-extra">
+              <Link to="/status">Stav služieb</Link>
+              <Link to="/docs">Dokumentácia</Link>
+            </div>
           </nav>
           <div className="header-actions">
             <ThemeToggle />
@@ -244,41 +318,55 @@ function LandingPage() {
             </button>
           </div>
         </header>
-        <Sheet open={landingOpen} onOpenChange={setLandingOpen} title="Menu" id="landing-sheet">
-          <nav className="sheet-menu" aria-label="Mobilné menu">
-            <a href="#typy" onClick={() => setLandingOpen(false)}>
-              Typy
-            </a>
-            <a href="#tok" onClick={() => setLandingOpen(false)}>
-              Tok
-            </a>
-            <a href="#stavy" onClick={() => setLandingOpen(false)}>
-              Stavy
-            </a>
-            <a href="#emaily" onClick={() => setLandingOpen(false)}>
-              E-maily
-            </a>
-            <a href="#faq" onClick={() => setLandingOpen(false)}>
-              Otázky
-            </a>
-            <Link to="/status" onClick={() => setLandingOpen(false)}>
-              Stav služieb
-            </Link>
-            <Link to="/docs" onClick={() => setLandingOpen(false)}>
-              Dokumentácia
-            </Link>
+        <Sheet open={landingOpen} onOpenChange={setLandingOpen} title="Kam ísť" id="landing-sheet" className="landing-sheet">
+          <nav className="landing-sheet-nav" aria-label="Mobilné menu">
+            <p className="sheet-kicker">Na stránke</p>
+            <div className="landing-sheet-grid">
+              {LANDING_SECTIONS.map((item, index) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  aria-current={activeSection === item.id ? "location" : undefined}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    goToSection(item.id);
+                  }}
+                >
+                  <span className="landing-sheet-index">{String(index + 1).padStart(2, "0")}</span>
+                  <strong>{item.label}</strong>
+                  <small>{item.hint}</small>
+                </a>
+              ))}
+            </div>
+            <p className="sheet-kicker">Ďalej</p>
+            <div className="landing-sheet-extra">
+              <Link to="/status" onClick={() => setLandingOpen(false)}>
+                <Globe size={18} />
+                <span>
+                  <strong>Stav služieb</strong>
+                  <small>Verejná stránka bez prihlásenia</small>
+                </span>
+              </Link>
+              <Link to="/docs" onClick={() => setLandingOpen(false)}>
+                <BookOpen size={18} />
+                <span>
+                  <strong>Dokumentácia</strong>
+                  <small>Návody, heartbeat, SMTP</small>
+                </span>
+              </Link>
+            </div>
           </nav>
-          <div className="sheet-actions">
-            <Link to="/register" onClick={() => setLandingOpen(false)}>
-              <Button tone="ghost">Nový účet</Button>
-            </Link>
+          <div className="sheet-actions landing-sheet-cta">
             <Link to="/login" onClick={() => setLandingOpen(false)}>
               <Button>Prihlásiť sa</Button>
+            </Link>
+            <Link to="/register" onClick={() => setLandingOpen(false)}>
+              <Button tone="ghost">Nový účet</Button>
             </Link>
           </div>
         </Sheet>
         <Fade>
-          <div className="landing-hero">
+          <div className="landing-hero" id="obsah">
             <p className="kicker">Dostupnosť pre jeden tím</p>
             <h1 {...stylex.props(ui.h1)} style={{ margin: "16px auto 0", maxWidth: 760 }}>
               Keď služba spadne, tím to vie hneď.
@@ -293,7 +381,13 @@ function LandingPage() {
               <Link to="/login">
                 <Button tone="ghost">Otvoriť dashboard</Button>
               </Link>
-              <a href="#ako">
+              <a
+                href="#tok"
+                onClick={(event) => {
+                  event.preventDefault();
+                  goToSection("tok");
+                }}
+              >
                 <Button tone="ghost">Ako to funguje</Button>
               </a>
             </div>
@@ -646,12 +740,21 @@ function LandingPage() {
         </section>
         <footer className="landing-foot">
           <span>Pulsewatch · jeden tím · živé stavy</span>
-          <span>HTTP · TCP · PING · SSL · HEARTBEAT</span>
+          <nav className="landing-foot-nav" aria-label="Pätička">
+            <Link to="/status">Stav služieb</Link>
+            <Link to="/docs">Dokumentácia</Link>
+            <Link to="/login">Prihlásiť sa</Link>
+          </nav>
         </footer>
       </div>
     </div>
   );
 }
+
+const DEMO_ACCOUNTS = [
+  { role: "Admin", email: "tina.r@example.net", password: "PulsewatchAdmin1!" },
+  { role: "Viewer", email: "zoe.m@example.net", password: "PulsewatchViewer1!" },
+] as const;
 
 function LoginPage() {
   const navigate = useNavigate();
@@ -661,8 +764,11 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const login = useMutation({
-    mutationFn: () =>
-      gql<{ login: { csrfToken: string; user: User } }>(LOGIN_MUTATION, { email, password }),
+    mutationFn: (creds?: { email: string; password: string }) =>
+      gql<{ login: { csrfToken: string; user: User } }>(LOGIN_MUTATION, {
+        email: creds?.email ?? email,
+        password: creds?.password ?? password,
+      }),
     onSuccess: async (data) => {
       setCsrfToken(data.login.csrfToken);
       await client.invalidateQueries({ queryKey: ["me"] });
@@ -719,10 +825,28 @@ function LoginPage() {
             <Button type="submit" disabled={login.isPending}>
               {login.isPending ? "Prihlasujem…" : "Prihlásiť"}
             </Button>
-            <p {...stylex.props(ui.muted)} style={{ margin: 0, fontSize: "0.92rem" }}>
-              Lokálne účty: tina.r@example.net / PulsewatchAdmin1! a zoe.m@example.net /
-              PulsewatchViewer1!
-            </p>
+            <div className="demo-accounts">
+              <p className="kicker">Demo účty</p>
+              <div className="demo-account-row">
+                {DEMO_ACCOUNTS.map((account) => (
+                  <button
+                    key={account.email}
+                    type="button"
+                    className="demo-account"
+                    disabled={login.isPending}
+                    onClick={() => {
+                      setEmail(account.email);
+                      setPassword(account.password);
+                      setError(null);
+                      login.mutate({ email: account.email, password: account.password });
+                    }}
+                  >
+                    <strong>{account.role}</strong>
+                    <span>{account.email}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <p className="auth-switch" {...stylex.props(ui.muted)}>
               Nemáš účet? <Link to="/register">Pozri, ako sa dostať do tímu</Link>
             </p>
@@ -942,12 +1066,12 @@ function Shell({ user }: { user: User }) {
   const overview = useQuery({
     queryKey: ["overview"],
     queryFn: async () => (await gql<{ overview: OverviewStats }>(OVERVIEW_QUERY)).overview,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const monitors = useQuery({
     queryKey: ["monitors", {}],
     queryFn: async () => (await gql<{ monitors: Monitor[] }>(MONITORS_QUERY, { filter: {} })).monitors,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const initials = profileInitials(user);
   const [debouncedSearch] = useDebouncedValue(search, { wait: 180 });
@@ -1336,17 +1460,17 @@ function OverviewPage() {
   const overview = useQuery({
     queryKey: ["overview"],
     queryFn: async () => (await gql<{ overview: OverviewStats }>(OVERVIEW_QUERY)).overview,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const monitors = useQuery({
     queryKey: ["monitors", {}],
     queryFn: async () => (await gql<{ monitors: Monitor[] }>(MONITORS_QUERY, { filter: {} })).monitors,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const workers = useQuery({
     queryKey: ["workers"],
     queryFn: async () => (await gql<{ workers: WorkerNode[] }>(WORKERS_QUERY)).workers,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const incidents = useQuery({
     queryKey: ["incidents", { overview: true }],
@@ -1358,7 +1482,7 @@ function OverviewPage() {
           pageSize: 3,
         })
       ).incidents.items,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const failedEmails = useQuery({
     queryKey: ["notifications", { overview: true }],
@@ -1370,7 +1494,7 @@ function OverviewPage() {
           pageSize: 3,
         })
       ).notifications.items,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const list = monitors.data ?? [];
   const stats = overview.data;

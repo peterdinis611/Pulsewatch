@@ -10,6 +10,7 @@ out
 .env
 .env.local
 packages/db/generated
+packages/db/.pulsewatch-api-port
 packages/db/dist
 packages/graphql/src/generated
 apps/web/dist

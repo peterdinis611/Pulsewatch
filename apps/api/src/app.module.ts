@@ -7,6 +7,7 @@ import type { Request, Response } from "express";
 import { assertSubscriptionOrigin, resolveSession, type GqlContext } from "./auth";
 import { publicValidationRules } from "./graphql-guard";
 import { HealthController } from "./health.controller";
+import { IncidentFieldsResolver } from "./incident.fields";
 import { MonitorFieldsResolver } from "./monitor.fields";
 import { NotificationFieldsResolver } from "./notification.fields";
 import { MonitorsService } from "./monitors.service";
@@ -83,6 +84,7 @@ interface GraphqlHttpContext {
     RuntimeService,
     PublicResolvers,
     MonitorFieldsResolver,
+    IncidentFieldsResolver,
     NotificationFieldsResolver,
     WorkerFieldsResolver,
   ],

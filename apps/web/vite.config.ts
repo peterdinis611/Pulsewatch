@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import stylex from "@stylexjs/unplugin";
 import tailwindcss from "@tailwindcss/vite";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
+import { resolvePulsewatchApiOrigin } from "./pulsewatch-api";
 
 function missingAssetNotFound(): Plugin {
   return {
@@ -30,49 +31,93 @@ function missingAssetNotFound(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [missingAssetNotFound(), fumadocsMdx(), stylex.vite({ useCSSLayers: true }), react(), tailwindcss()],
-  build: {
-    emptyOutDir: false,
-  },
-  resolve: {
-    alias: [
-      {
-        find: /^cookie$/,
-        replacement: fileURLToPath(new URL("./src/shims/cookie.ts", import.meta.url)),
-      },
-      {
-        find: /^set-cookie-parser$/,
-        replacement: fileURLToPath(new URL("./src/shims/set-cookie-parser.ts", import.meta.url)),
-      },
+function watchPulsewatchApi(getOrigin: () => string, setOrigin: (origin: string) => void): Plugin {
+  return {
+    name: "pulsewatch-api-origin",
+    configureServer() {
+      const timer = setInterval(() => {
+        void resolvePulsewatchApiOrigin().then((origin) => {
+          if (origin !== getOrigin()) {
+            setOrigin(origin);
+          }
+        });
+      }, 60_000);
+      timer.unref();
+    },
+    configurePreviewServer() {
+      const timer = setInterval(() => {
+        void resolvePulsewatchApiOrigin().then((origin) => {
+          if (origin !== getOrigin()) {
+            setOrigin(origin);
+          }
+        });
+      }, 60_000);
+      timer.unref();
+    },
+  };
+}
+
+export default defineConfig(async () => {
+  let apiOrigin = await resolvePulsewatchApiOrigin();
+  const apiProxy = {
+    target: apiOrigin,
+    changeOrigin: true,
+    ws: true,
+    router: () => apiOrigin,
+  };
+  return {
+    plugins: [
+      watchPulsewatchApi(
+        () => apiOrigin,
+        (origin) => {
+          apiOrigin = origin;
+          apiProxy.target = origin;
+        },
+      ),
+      missingAssetNotFound(),
+      fumadocsMdx(),
+      stylex.vite({ useCSSLayers: true }),
+      react(),
+      tailwindcss(),
     ],
-    noExternal: ["fumadocs-core", "fumadocs-ui"],
-  },
-  optimizeDeps: {
-    include: ["cookie", "set-cookie-parser", "react-router", "react-router-dom"],
-  },
-  server: {
-    port: 5173,
-    proxy: {
-      "/graphql": {
-        target: "http://localhost:3000",
-        ws: true,
-      },
-      "/health": "http://localhost:3000",
-      "/heartbeat": "http://localhost:3000",
-      "/export": "http://localhost:3000",
+    build: {
+      emptyOutDir: false,
     },
-  },
-  preview: {
-    port: 4173,
-    proxy: {
-      "/graphql": {
-        target: "http://localhost:3000",
-        ws: true,
-      },
-      "/health": "http://localhost:3000",
-      "/heartbeat": "http://localhost:3000",
-      "/export": "http://localhost:3000",
+    resolve: {
+      alias: [
+        {
+          find: /^cookie$/,
+          replacement: fileURLToPath(new URL("./src/shims/cookie.ts", import.meta.url)),
+        },
+        {
+          find: /^set-cookie-parser$/,
+          replacement: fileURLToPath(new URL("./src/shims/set-cookie-parser.ts", import.meta.url)),
+        },
+      ],
+      noExternal: ["fumadocs-core", "fumadocs-ui"],
     },
-  },
+    optimizeDeps: {
+      include: ["cookie", "set-cookie-parser", "react-router", "react-router-dom"],
+    },
+    server: {
+      port: 5173,
+      proxy: {
+        "/graphql": apiProxy,
+        "/health": apiProxy,
+        "/heartbeat": apiProxy,
+        "/export": apiProxy,
+        "/public": apiProxy,
+      },
+    },
+    preview: {
+      port: 4173,
+      proxy: {
+        "/graphql": apiProxy,
+        "/health": apiProxy,
+        "/heartbeat": apiProxy,
+        "/export": apiProxy,
+        "/public": apiProxy,
+      },
+    },
+  };
 });

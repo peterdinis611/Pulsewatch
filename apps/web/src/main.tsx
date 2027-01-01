@@ -11,8 +11,8 @@ import { RouteFallback } from "./feedback";
 import { ScrollToTop } from "./ScrollToTop";
 import { ThemeProvider, toastFill, useTheme } from "./theme";
 import { RootProvider } from "fumadocs-ui/provider/react-router";
-import "./index.css";
 import "sileo/styles.css";
+import "./index.css";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   override state = { error: null as Error | null };
@@ -54,7 +54,7 @@ function ThemedToaster() {
       position="bottom-right"
       theme={theme}
       offset={18}
-      options={{ fill: toastFill(theme), roundness: 22, duration: 4200 }}
+      options={{ fill: toastFill(theme), roundness: 22, duration: 5600 }}
     />
   );
 }

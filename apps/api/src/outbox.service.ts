@@ -110,7 +110,7 @@ export class OutboxService {
         data: {
           status: dead ? "DEAD" : "FAILED",
           lastError: message.slice(0, 400),
-          nextAttemptAt: new Date(Date.now() + Math.min(15 * 60_000, 2 ** attempts * 1000)),
+          nextAttemptAt: new Date(Date.now() + Math.min(15 * 60_000, Math.max(60_000, 2 ** attempts * 1000))),
         },
       });
       await this.prisma.client.notificationDelivery.create({

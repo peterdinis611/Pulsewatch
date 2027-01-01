@@ -150,5 +150,5 @@ export function ThemeToggle({ tip = false }: { tip?: boolean }) {
 }
 
 export function toastFill(theme: ThemeName): string {
-  return theme === "dark" ? "#24262e" : "#f4f6fb";
+  return theme === "dark" ? "#343a46" : "#ffffff";
 }

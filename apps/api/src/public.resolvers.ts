@@ -5,6 +5,10 @@ import { PrismaService } from "./prisma.service";
 import { PubSub } from "./pubsub";
 import { dateTimeScalar, jsonScalar } from "./scalars";
 import { MonitorsService, type CreateMonitorInput, type UpdateMonitorInput } from "./monitors.service";
+import { SchedulerService } from "./scheduler.service";
+import { loadPublicStatus } from "./public-status";
+import { SERVICE_TOKEN_HEADER } from "@pulsewatch/shared";
+import { randomUUID } from "node:crypto";
 import {
   clearSessionCookie,
   graphqlError,
@@ -28,6 +32,7 @@ export class PublicResolvers {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(PubSub) private readonly pubsub: PubSub,
     @Inject(MonitorsService) private readonly monitorsService: MonitorsService,
+    @Inject(SchedulerService) private readonly scheduler: SchedulerService,
   ) {}
 
   @Query("me")
@@ -96,7 +101,7 @@ export class PublicResolvers {
   @Query("overview")
   async overview(@Context() ctx: GqlContext) {
     requireUser(ctx);
-    const staleMs = Number(process.env["WORKER_STALE_MS"] ?? 30_000);
+    const staleMs = Number(process.env["WORKER_STALE_MS"] ?? 180_000);
     const [monitorsTotal, up, down, paused, unknown, openIncidents, pendingEmails, failedEmails, sentEmails, workers] =
       await Promise.all([
         this.prisma.client.monitor.count({ where: { deletedAt: null } }),
@@ -128,12 +133,12 @@ export class PublicResolvers {
   @Query("monitors")
   async monitors(
     @Context() ctx: GqlContext,
-    @Args("filter") filter?: { status?: string; type?: string; search?: string },
+    @Args("filter") filter?: { status?: string; type?: string; search?: string; groupName?: string; tag?: string },
   ) {
     requireUser(ctx);
     return this.prisma.client.monitor.findMany({
       where: monitorWhere(filter),
-      include: { headers: true, recipients: true },
+      include: { headers: true, recipients: true, tags: true },
       orderBy: { name: "asc" },
     });
   }
@@ -141,7 +146,7 @@ export class PublicResolvers {
   @Query("monitorsPage")
   async monitorsPage(
     @Context() ctx: GqlContext,
-    @Args("filter") filter?: { status?: string; type?: string; search?: string },
+    @Args("filter") filter?: { status?: string; type?: string; search?: string; groupName?: string; tag?: string },
     @Args("page") page?: number,
     @Args("pageSize") pageSize?: number,
   ) {
@@ -152,7 +157,7 @@ export class PublicResolvers {
       this.prisma.client.monitor.count({ where }),
       this.prisma.client.monitor.findMany({
         where,
-        include: { headers: true, recipients: true },
+        include: { headers: true, recipients: true, tags: true },
         orderBy: { name: "asc" },
         skip: paging.skip,
         take: paging.take,
@@ -201,9 +206,33 @@ export class PublicResolvers {
     requireUser(ctx);
     const row = await this.prisma.client.incident.findFirst({
       where: { id, monitor: { deletedAt: null } },
-      include: { monitor: { select: { name: true } } },
+      include: { monitor: { select: { name: true } }, notes: { orderBy: { createdAt: "asc" } } },
     });
-    return row ? { ...row, monitorName: row.monitor.name } : null;
+    return row ? incidentView(row) : null;
+  }
+
+  @Query("monitorGroups")
+  async monitorGroups(@Context() ctx: GqlContext) {
+    requireUser(ctx);
+    const rows = await this.prisma.client.monitor.findMany({
+      where: { deletedAt: null, groupName: { not: null } },
+      select: { groupName: true },
+      distinct: ["groupName"],
+      orderBy: { groupName: "asc" },
+    });
+    return rows.map((row) => row.groupName).filter((name): name is string => Boolean(name));
+  }
+
+  @Query("monitorTags")
+  async monitorTags(@Context() ctx: GqlContext) {
+    requireUser(ctx);
+    const rows = await this.prisma.client.monitorTag.findMany({
+      where: { monitor: { deletedAt: null } },
+      select: { name: true },
+      distinct: ["name"],
+      orderBy: { name: "asc" },
+    });
+    return rows.map((row) => row.name);
   }
 
   @Query("notifications")
@@ -260,14 +289,14 @@ export class PublicResolvers {
     requireUser(ctx);
     return this.prisma.client.monitor.findFirst({
       where: { id, deletedAt: null },
-      include: { headers: true, recipients: true },
+      include: { headers: true, recipients: true, tags: true },
     });
   }
 
   @Query("workers")
   async workers(@Context() ctx: GqlContext) {
     requireUser(ctx);
-    const staleMs = Number(process.env["WORKER_STALE_MS"] ?? 30_000);
+    const staleMs = Number(process.env["WORKER_STALE_MS"] ?? 180_000);
     const workers = await this.prisma.client.worker.findMany({
       orderBy: { lastHeartbeatAt: "desc" },
     });
@@ -287,7 +316,7 @@ export class PublicResolvers {
     if (!found) {
       return null;
     }
-    const staleMs = Number(process.env["WORKER_STALE_MS"] ?? 30_000);
+    const staleMs = Number(process.env["WORKER_STALE_MS"] ?? 180_000);
     return {
       ...found,
       alive: Date.now() - found.lastHeartbeatAt.getTime() <= staleMs,
@@ -671,6 +700,62 @@ export class PublicResolvers {
     return monitor;
   }
 
+  @Mutation("runMonitorCheck")
+  async runMonitorCheck(@Context() ctx: GqlContext, @Args("id") id: string) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    if (!consumeRateLimit(`run-check:${id}`, 1, 10_000)) {
+      throw graphqlError("UNAVAILABLE", "Kontrolu môžeš spustiť znova o chvíľu.");
+    }
+    const monitor = await this.monitorsService.requireMonitor(id);
+    if (monitor.pausedAt || monitor.status === "PAUSED") {
+      throw graphqlError("BAD_USER_INPUT", "Pozastavený monitor sa nespúšťa. Najprv ho obnov.");
+    }
+    if (monitor.type === "HEARTBEAT") {
+      throw graphqlError("BAD_USER_INPUT", "Heartbeat monitor sa ozýva sám. Pošli signál na jeho URL.");
+    }
+    const open = await this.prisma.client.checkJob.findFirst({
+      where: { monitorId: id, status: { in: ["PENDING", "LEASED"] } },
+    });
+    if (!open) {
+      const last = await this.prisma.client.checkJob.findFirst({
+        where: { monitorId: id },
+        orderBy: { sequence: "desc" },
+      });
+      await this.prisma.client.checkJob.create({
+        data: {
+          checkId: randomUUID(),
+          monitorId: id,
+          sequence: (last?.sequence ?? monitor.appliedSequence) + 1,
+          status: "PENDING",
+          scheduledAt: new Date(),
+        },
+      });
+    }
+    await this.prisma.client.monitor.update({
+      where: { id },
+      data: { nextCheckAt: new Date() },
+    });
+    await this.scheduler.tick();
+    await wakeWorkers();
+    await writeAudit(this.prisma, actor, "monitor.run", "monitor", monitor.id, { name: monitor.name });
+    return this.monitorsService.requireMonitor(id);
+  }
+
+  @Mutation("cloneMonitor")
+  async cloneMonitor(
+    @Context() ctx: GqlContext,
+    @Args("id") id: string,
+    @Args("name") name?: string,
+    @Args("target") target?: string,
+  ) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    const monitor = await this.monitorsService.clone(id, name, target);
+    await writeAudit(this.prisma, actor, "monitor.clone", "monitor", monitor.id, { name: monitor.name });
+    return monitor;
+  }
+
   @Mutation("deleteMonitor")
   async deleteMonitor(@Context() ctx: GqlContext, @Args("id") id: string) {
     const actor = requireAdmin(ctx);
@@ -690,14 +775,14 @@ export class PublicResolvers {
       throw graphqlError("BAD_USER_INPUT", "Potvrdiť sa dá len otvorený incident.");
     }
     if (incident.acknowledgedAt) {
-      return { ...incident, monitorName: incident.monitor.name };
+      return incidentView(incident);
     }
     const updated = await this.prisma.client.incident.update({
       where: { id: incident.id },
       data: { acknowledgedAt: new Date(), acknowledgedByEmail: actor.email },
-      include: { monitor: { select: { name: true } } },
+      include: { monitor: { select: { name: true } }, notes: { orderBy: { createdAt: "asc" } } },
     });
-    const record = { ...updated, monitorName: updated.monitor.name };
+    const record = incidentView(updated);
     this.pubsub.publish("incidentChanged", { incidentChanged: { incident: record } });
     await writeAudit(this.prisma, actor, "incident.acknowledge", "incident", updated.id, {
       name: updated.monitor.name,
@@ -720,15 +805,34 @@ export class PublicResolvers {
         status: "RESOLVED",
         endedAt,
         durationMs: endedAt.getTime() - incident.startedAt.getTime(),
+        resolvedByEmail: actor.email,
       },
-      include: { monitor: { select: { name: true } } },
+      include: { monitor: { select: { name: true } }, notes: { orderBy: { createdAt: "asc" } } },
     });
-    const record = { ...updated, monitorName: updated.monitor.name };
+    const record = incidentView(updated);
     this.pubsub.publish("incidentChanged", { incidentChanged: { incident: record } });
     await writeAudit(this.prisma, actor, "incident.resolve", "incident", updated.id, {
       name: updated.monitor.name,
     });
     return record;
+  }
+
+  @Mutation("addIncidentNote")
+  async addIncidentNote(@Context() ctx: GqlContext, @Args("incidentId") incidentId: string, @Args("body") body: string) {
+    const actor = requireUser(ctx);
+    requireCsrf(ctx);
+    const incident = await this.requireIncident(incidentId);
+    const text = body.normalize("NFKC").trim();
+    if (text.length < 2 || text.length > 500) {
+      throw graphqlError("BAD_USER_INPUT", "Poznámka musí mať 2 až 500 znakov.");
+    }
+    const note = await this.prisma.client.incidentNote.create({
+      data: { incidentId: incident.id, authorEmail: actor.email, body: text },
+    });
+    await writeAudit(this.prisma, actor, "incident.note", "incident", incident.id, {
+      name: incident.monitor.name,
+    });
+    return note;
   }
 
   @Mutation("deleteIncident")
@@ -842,29 +946,7 @@ export class PublicResolvers {
 
   @Query("publicStatus")
   async publicStatus() {
-    const workspace = await this.ensureWorkspace();
-    if (!workspace.publicStatusEnabled) {
-      return null;
-    }
-    const now = new Date();
-    const monitors = await this.prisma.client.monitor.findMany({
-      where: { deletedAt: null, showOnStatusPage: true },
-      orderBy: { name: "asc" },
-    });
-    const rows = await Promise.all(
-      monitors.map(async (monitor) => ({
-        name: monitor.name,
-        status: monitor.status,
-        lastCheckedAt: monitor.lastCheckedAt,
-        maintenance: await activeMaintenance(this.prisma, monitor.id, now),
-      })),
-    );
-    return {
-      companyName: workspace.companyName || "Pulsewatch",
-      updatedAt: now,
-      overall: overallStatus(rows.map((row) => row.status)),
-      monitors: rows,
-    };
+    return loadPublicStatus(this.prisma);
   }
 
   @Query("maintenanceWindows")
@@ -996,7 +1078,7 @@ export class PublicResolvers {
   private async requireIncident(id: string) {
     const incident = await this.prisma.client.incident.findFirst({
       where: { id, monitor: { deletedAt: null } },
-      include: { monitor: { select: { name: true } } },
+      include: { monitor: { select: { name: true } }, notes: { orderBy: { createdAt: "asc" } } },
     });
     if (!incident) {
       throw graphqlError("NOT_FOUND", "Incident sa nenašiel.");
@@ -1017,19 +1099,6 @@ export const publicScalarResolvers = {
   DateTime: dateTimeScalar,
   JSON: jsonScalar,
 };
-
-function overallStatus(statuses: Array<"UP" | "DOWN" | "PAUSED" | "UNKNOWN">): "UP" | "DOWN" | "PAUSED" | "UNKNOWN" {
-  if (statuses.some((status) => status === "DOWN")) {
-    return "DOWN";
-  }
-  if (statuses.some((status) => status === "UNKNOWN")) {
-    return "UNKNOWN";
-  }
-  if (statuses.length > 0 && statuses.every((status) => status === "PAUSED")) {
-    return "PAUSED";
-  }
-  return statuses.length === 0 ? "UNKNOWN" : "UP";
-}
 
 function teamMember(user: {
   id: string;
@@ -1067,13 +1136,89 @@ function assertPassword(password: string): void {
   }
 }
 
-function monitorWhere(filter?: { status?: string; type?: string; search?: string }) {
+function monitorWhere(filter?: { status?: string; type?: string; search?: string; groupName?: string; tag?: string }) {
   return {
     deletedAt: null,
     ...(filter?.status ? { status: filter.status as never } : {}),
     ...(filter?.type ? { type: filter.type as never } : {}),
     ...(filter?.search ? { name: { contains: filter.search } } : {}),
+    ...(filter?.groupName ? { groupName: filter.groupName } : {}),
+    ...(filter?.tag ? { tags: { some: { name: filter.tag } } } : {}),
   };
+}
+
+function incidentView(row: {
+  id: string;
+  monitorId: string;
+  status: string;
+  cause: string;
+  startedAt: Date;
+  endedAt: Date | null;
+  durationMs: number | null;
+  acknowledgedAt: Date | null;
+  acknowledgedByEmail: string | null;
+  resolvedByEmail?: string | null;
+  monitor: { name: string };
+  notes?: Array<{ id: string; body: string; authorEmail: string; createdAt: Date }>;
+}) {
+  const notes = row.notes ?? [];
+  const timeline = [
+    {
+      id: `${row.id}-opened`,
+      kind: "OPENED",
+      actorEmail: null,
+      message: row.cause,
+      createdAt: row.startedAt,
+    },
+    ...(row.acknowledgedAt
+      ? [
+          {
+            id: `${row.id}-ack`,
+            kind: "ACKNOWLEDGED",
+            actorEmail: row.acknowledgedByEmail,
+            message: "Incident potvrdený, pripomienky sa zastavili.",
+            createdAt: row.acknowledgedAt,
+          },
+        ]
+      : []),
+    ...notes.map((note) => ({
+      id: note.id,
+      kind: "NOTE",
+      actorEmail: note.authorEmail,
+      message: note.body,
+      createdAt: note.createdAt,
+    })),
+    ...(row.endedAt
+      ? [
+          {
+            id: `${row.id}-ended`,
+            kind: row.resolvedByEmail ? "RESOLVED" : "RECOVERED",
+            actorEmail: row.resolvedByEmail ?? null,
+            message: row.resolvedByEmail ? "Incident vyriešil admin." : "Služba sa obnovila.",
+            createdAt: row.endedAt,
+          },
+        ]
+      : []),
+  ].sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime());
+  return { ...row, monitorName: row.monitor.name, notes, timeline };
+}
+
+async function wakeWorkers(): Promise<void> {
+  const raw = process.env["WORKER_WAKE_URLS"] ?? "http://127.0.0.1:3001";
+  const token = process.env["SERVICE_TOKEN"] ?? "dev-service-token";
+  await Promise.allSettled(
+    raw
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .map((base) =>
+        fetch(`${base.replace(/\/$/, "")}/internal/wake`, {
+          method: "POST",
+          headers: { [SERVICE_TOKEN_HEADER]: token },
+          signal: AbortSignal.timeout(1500),
+        }),
+      ),
+  );
 }
 
 function pageArgs(page?: number, pageSize?: number, fallbackSize = 8) {

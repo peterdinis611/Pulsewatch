@@ -13,6 +13,7 @@ import {
 import { errorMessage, notify } from "./toast";
 import type { Monitor, User } from "./types";
 import { Button, Field, Select, TextInput, ui } from "./ui";
+import { UI_REFETCH_MS } from "./poll";
 
 interface WindowRow {
   id: string;
@@ -38,7 +39,7 @@ export function MaintenancePage() {
   const windows = useQuery({
     queryKey: ["maintenance"],
     queryFn: async () => (await gql<{ maintenanceWindows: WindowRow[] }>(MAINTENANCE_QUERY)).maintenanceWindows,
-    refetchInterval: 15_000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const monitors = useQuery({
     queryKey: ["monitors", {}],

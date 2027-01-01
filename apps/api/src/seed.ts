@@ -42,6 +42,7 @@ export async function seedUsers(prisma: PrismaService): Promise<void> {
   }
   await seedDemoMonitors(prisma, adminEmail);
   await repairDemoTargets(prisma);
+  await seedDemoTaxonomy(prisma);
   await seedDemoOps(prisma, adminEmail);
   await seedDemoDetails(prisma, adminEmail);
   await seedDemoAudit(prisma, adminEmail, viewerEmail);
@@ -68,6 +69,28 @@ async function seedDemoMonitors(prisma: PrismaService, adminEmail: string): Prom
         expectedStatus: demo.type === "HTTP" ? 200 : null,
         status: "UNKNOWN",
         recipients: { create: [{ email: adminEmail }] },
+      },
+    });
+  }
+}
+
+async function seedDemoTaxonomy(prisma: PrismaService): Promise<void> {
+  const monitors = await prisma.client.monitor.findMany({
+    where: { deletedAt: null },
+    include: { tags: true },
+    orderBy: { name: "asc" },
+  });
+  for (const [index, monitor] of monitors.entries()) {
+    if (monitor.groupName || monitor.tags.length > 0) {
+      continue;
+    }
+    const groupName = index % 2 === 0 ? "Jadro" : "Okolie";
+    const tag = index % 2 === 0 ? "produkcia" : "interné";
+    await prisma.client.monitor.update({
+      where: { id: monitor.id },
+      data: {
+        groupName,
+        tags: { create: [{ name: tag }] },
       },
     });
   }

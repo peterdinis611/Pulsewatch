@@ -20,7 +20,7 @@ export class RuntimeService implements OnModuleInit, OnModuleDestroy {
       void this.outbox.dispatch().catch((error: unknown) => {
         logger.error({ err: error }, "outbox dispatch failed");
       });
-    }, 5000);
+    }, 60_000);
     void this.scheduler.tick();
     void this.outbox.dispatch();
   }

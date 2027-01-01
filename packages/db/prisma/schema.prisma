@@ -145,11 +145,13 @@ model Monitor {
   deletedAt                DateTime?
   showOnStatusPage         Boolean        @default(true)
   incidentHold             Boolean        @default(false)
+  groupName                String?
   createdAt                DateTime       @default(now())
   updatedAt                DateTime       @updatedAt
 
   headers       MonitorHeader[]
   recipients    MonitorRecipient[]
+  tags          MonitorTag[]
   jobs          CheckJob[]
   results       CheckResult[]
   incidents     Incident[]
@@ -161,6 +163,17 @@ model Monitor {
   @@index([status, nextCheckAt])
   @@index([deletedAt])
   @@index([type])
+  @@index([groupName])
+}
+
+model MonitorTag {
+  id        String  @id @default(uuid())
+  monitorId String
+  monitor   Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  name      String
+
+  @@unique([monitorId, name])
+  @@index([name])
 }
 
 model MonitorHeader {
@@ -240,14 +253,27 @@ model Incident {
   durationMs           Int?
   acknowledgedAt       DateTime?
   acknowledgedByEmail  String?
+  resolvedByEmail      String?
   lastReminderAt       DateTime?
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
 
   outbox NotificationOutbox[]
+  notes  IncidentNote[]
 
   @@index([monitorId, status])
   @@index([startedAt])
+}
+
+model IncidentNote {
+  id          String   @id @default(uuid())
+  incidentId  String
+  incident    Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  authorEmail String
+  body        String
+  createdAt   DateTime @default(now())
+
+  @@index([incidentId, createdAt])
 }
 
 model Worker {

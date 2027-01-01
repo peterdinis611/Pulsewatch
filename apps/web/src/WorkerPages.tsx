@@ -9,6 +9,7 @@ import { WORKER_QUERY, WORKERS_QUERY } from "./queries";
 import { copyText } from "./toast";
 import type { WorkerCheck, WorkerNode } from "./types";
 import { Button, Select, StatusPill, TextInput, ui } from "./ui";
+import { UI_REFETCH_MS } from "./poll";
 
 export function WorkersPage() {
   const [search, setSearch] = useState("");
@@ -16,7 +17,7 @@ export function WorkersPage() {
   const workers = useQuery({
     queryKey: ["workers"],
     queryFn: async () => (await gql<{ workers: WorkerNode[] }>(WORKERS_QUERY)).workers,
-    refetchInterval: 4000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const list = useMemo(() => {
     return (workers.data ?? []).filter((worker) => {
@@ -123,7 +124,7 @@ export function WorkerDetailPage() {
   const worker = useQuery({
     queryKey: ["worker", id],
     queryFn: async () => (await gql<{ worker: (WorkerNode & { recentResults: WorkerCheck[] }) | null }>(WORKER_QUERY, { id })).worker,
-    refetchInterval: 4000,
+    refetchInterval: UI_REFETCH_MS,
     enabled: id.length > 0,
   });
 

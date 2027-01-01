@@ -16,6 +16,7 @@ import { errorMessage, notify } from "./toast";
 import type { AuditLogEntry, PageInfo, TeamMember, User, UserRole } from "./types";
 import { DataTable, type DataColumn } from "./DataTable";
 import { Button, Field, Select, TextInput, ui } from "./ui";
+import { UI_REFETCH_MS } from "./poll";
 
 function formatWhen(value: string): string {
   return new Date(value).toLocaleString("sk-SK", {
@@ -274,7 +275,7 @@ export function AuditPage() {
           pageSize: 12,
         })
       ).auditLogs,
-    refetchInterval: 8000,
+    refetchInterval: UI_REFETCH_MS,
   });
   const columns = useMemo<Array<DataColumn<AuditLogEntry>>>(
     () => [
