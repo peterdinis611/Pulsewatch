@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, BookOpen, Copy, Home, LayoutDashboard, RotateCcw } from "pulsoicon-react";
+import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { MissPulse } from "./feedback";
 import { Button } from "./ui";
@@ -13,6 +14,7 @@ export function StatusScreen({
   copy,
   detail,
   onRetry,
+  embedded = false,
 }: {
   code: "404" | "500";
   kicker: string;
@@ -20,12 +22,22 @@ export function StatusScreen({
   copy: string;
   detail?: string;
   onRetry?: () => void;
+  embedded?: boolean;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
   const reduce = useReducedMotion();
-  const embedded = location.pathname.startsWith("/app");
   const path = `${location.pathname}${location.search}`;
+  const inApp = location.pathname.startsWith("/app");
+  const inDocs = location.pathname.startsWith("/docs");
+
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${code} · Pulsewatch`;
+    return () => {
+      document.title = previous;
+    };
+  }, [code]);
 
   return (
     <div className={`status-screen status-${code}${embedded ? " status-embedded" : ""}`}>
@@ -46,8 +58,8 @@ export function StatusScreen({
       <main className="status-body" id="obsah">
         <div className="status-layout">
           <motion.div
-            initial={reduce ? { opacity: 1 } : { opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={reduce ? false : { y: 14 }}
+            animate={{ y: 0 }}
             transition={{ type: "spring", bounce: 0, duration: 0.5 }}
           >
             <div className="status-miss">
@@ -98,11 +110,13 @@ export function StatusScreen({
           </motion.div>
           <aside className="status-aside">
             <p className="kicker">Kam ďalej</p>
+            {inDocs ? <Link to="/docs">Úvod dokumentácie</Link> : null}
             <Link to="/app/monitors">Monitory a stavy</Link>
             <Link to="/app/incidents">Otvorené výpadky</Link>
             <Link to="/app/emails">Fronta e-mailov</Link>
+            <Link to="/status">Verejný stav</Link>
             <Link to="/docs/priklady">Príklady z dema</Link>
-            <Link to="/login">Prihlásenie</Link>
+            {inApp ? null : <Link to="/login">Prihlásenie</Link>}
           </aside>
         </div>
       </main>
@@ -110,24 +124,36 @@ export function StatusScreen({
   );
 }
 
-export function NotFoundPage() {
-  return (
-    <StatusScreen
-      code="404"
-      kicker="Stratený pulz"
-      title="Táto adresa tu nie je."
-      copy="Skontroluj odkaz, vráť sa späť, alebo otvor dashboard a dokumentáciu."
-    />
-  );
+export function NotFoundPage({
+  title = "Táto adresa tu nie je.",
+  copy = "Skontroluj odkaz, vráť sa späť, alebo otvor dashboard a dokumentáciu.",
+  kicker = "Stratený pulz",
+  embedded = false,
+}: {
+  title?: string;
+  copy?: string;
+  kicker?: string;
+  embedded?: boolean;
+}) {
+  return <StatusScreen code="404" kicker={kicker} title={title} copy={copy} embedded={embedded} />;
 }
 
-export function ServerErrorPage({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+export function ServerErrorPage({
+  message,
+  onRetry,
+  embedded = false,
+}: {
+  message?: string;
+  onRetry?: () => void;
+  embedded?: boolean;
+}) {
   return (
     <StatusScreen
       code="500"
       kicker="Výpadok aplikácie"
       title="Niečo sa pokazilo na našej strane."
       copy="Skús to znova. Ak chyba ostane, skopíruj detail a pošli ho tímu."
+      embedded={embedded}
       {...(message ? { detail: message } : {})}
       {...(onRetry ? { onRetry } : { onRetry: () => window.location.reload() })}
     />

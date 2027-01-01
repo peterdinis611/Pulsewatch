@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import * as stylex from "@stylexjs/stylex";
 import { gql } from "./api";
 import { EmptyState, ErrorState, LoadingBlock } from "./feedback";
+import { NotFoundPage } from "./ErrorPages";
 import { WORKER_QUERY, WORKERS_QUERY } from "./queries";
 import { copyText } from "./toast";
 import type { WorkerCheck, WorkerNode } from "./types";
@@ -136,9 +137,12 @@ export function WorkerDetailPage() {
   }
   if (!worker.data) {
     return (
-      <div className="page-pad mx-auto w-full">
-        <EmptyState title="Worker sa nenašiel" copy="Táto inštancia už nie je v zozname, alebo má iné ID." />
-      </div>
+      <NotFoundPage
+        embedded
+        kicker="Worker"
+        title="Tento worker tu nie je."
+        copy="Táto inštancia už nie je v zozname, alebo má iné ID."
+      />
     );
   }
 

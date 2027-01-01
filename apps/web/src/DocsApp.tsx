@@ -156,10 +156,6 @@ export function DocsApp() {
     return fuzzySearch(docsPages, query, ["title", "description"], 6);
   }, [query]);
 
-  if (missing) {
-    return <NotFoundPage />;
-  }
-
   const MDX = doc?.body;
   const index = docsPages.findIndex((item) => item.path === file);
   const previous = index > 0 ? docsPages[index - 1] : undefined;
@@ -188,13 +184,20 @@ export function DocsApp() {
           <p className="docs-crumb">
             Dokumentácia
             <span>/</span>
-            {meta?.title ?? "Úvod"}
+            {missing ? "Nenájdené" : (meta?.title ?? "Úvod")}
           </p>
           <ThemeToggle />
         </header>
         <div className="docs-body">
           <article className="docs-article">
-            {doc && MDX ? (
+            {missing ? (
+              <NotFoundPage
+                embedded
+                kicker="Dokumentácia"
+                title="Táto kapitola tu nie je."
+                copy="Skontroluj odkaz, alebo vyber stránku v obsahu dokumentácie."
+              />
+            ) : doc && MDX ? (
               <>
                 <p className="kicker">
                   {String(index + 1).padStart(2, "0")} / {String(docsPages.length).padStart(2, "0")}
@@ -231,7 +234,7 @@ export function DocsApp() {
               </div>
             )}
           </article>
-          {doc?.toc && doc.toc.length > 0 ? (
+          {!missing && doc?.toc && doc.toc.length > 0 ? (
             <nav className="docs-toc" aria-label="Na tejto stránke">
               <p className="docs-kicker">Na tejto stránke</p>
               {doc.toc.map((item) => (

@@ -14,6 +14,8 @@ describe("GraphQL contracts", () => {
     expect(internal).toContain("leaseJobs");
     expect(internal).toContain("reportCheckResult");
     expect(internal).toContain("workerHeartbeat");
+    expect(internal).toContain("QUERY");
+    expect(readSchema("api.public")).toContain("QUERY");
     expect(notifier).toContain("sendNotification");
     expect(notifier).toContain("sendTestEmail");
   });

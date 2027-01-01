@@ -17,7 +17,7 @@ Každý monitor má cieľ, interval, timeout a prahy, kedy sa má prepnúť do D
 
 ## HTTP monitor
 
-**API health check** čaká na status 200 z `/health`. Keď chceš ešte overiť telo odpovede, nastav hľadaný text `ok`.
+**API health check** čaká na status 200 z `/health`. Keď chceš ešte overiť telo odpovede, nastav hľadaný text `ok`. HTTP monitor vie použiť `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` aj `QUERY`.
 
 ```graphql
 mutation {

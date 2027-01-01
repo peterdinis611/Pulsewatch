@@ -180,7 +180,7 @@ export function App() {
         <Route path="team" element={<TeamPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="settings" element={<SettingsRoute />} />
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<NotFoundPage embedded />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

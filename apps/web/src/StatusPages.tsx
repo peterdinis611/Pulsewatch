@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import * as stylex from "@stylexjs/stylex";
 import { gql } from "./api";
 import { EmptyState, ErrorState, LoadingBlock, Pager } from "./feedback";
+import { NotFoundPage } from "./ErrorPages";
 import {
   DELETE_ALL_INCIDENTS,
   DELETE_INCIDENT,
@@ -322,9 +323,12 @@ export function IncidentDetailPage() {
   }
   if (!query.data) {
     return (
-      <div className="page-pad mx-auto w-full">
-        <EmptyState title="Incident sa nenašiel" copy="Tento výpadok neexistuje alebo patrí zmazanému monitoru." />
-      </div>
+      <NotFoundPage
+        embedded
+        kicker="Incident"
+        title="Tento výpadok tu nie je."
+        copy="Tento výpadok neexistuje alebo patrí zmazanému monitoru."
+      />
     );
   }
   const incident = query.data;
@@ -647,9 +651,12 @@ export function EmailDetailPage() {
   }
   if (!query.data) {
     return (
-      <div className="page-pad mx-auto w-full">
-        <EmptyState title="E-mail sa nenašiel" copy="Táto notifikácia v outboxe neexistuje." />
-      </div>
+      <NotFoundPage
+        embedded
+        kicker="E-mail"
+        title="Tento e-mail tu nie je."
+        copy="Táto notifikácia v outboxe neexistuje."
+      />
     );
   }
   const item = query.data;

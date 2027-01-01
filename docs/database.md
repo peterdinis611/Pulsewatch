@@ -120,7 +120,7 @@ Konfigurácia a **odvodený stav** (denormalizovaný pre dashboard):
 |---|---|
 | `type` | `HTTP` `TCP` `PING` `SSL` `HEARTBEAT` |
 | `target` | URL, `host:port`, hostname, alebo prázdne pri heartbeat |
-| `httpMethod`, `expectedStatus`, `searchText` | len HTTP |
+| `httpMethod`, `expectedStatus`, `searchText` | len HTTP; metódy `GET` `HEAD` `POST` `PUT` `PATCH` `DELETE` `QUERY` |
 | `intervalSeconds` | default 60 |
 | `timeoutMs` | default 10000 |
 | `failuresToDown` / `successesToUp` | default 3 / 2 |

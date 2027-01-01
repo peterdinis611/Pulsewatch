@@ -832,20 +832,13 @@ button:focus-visible,
 .status-screen {
   position: relative;
   min-height: 100vh;
-  overflow: hidden;
-  background: #14161c;
-  color: #f4f5f8;
-  color-scheme: dark;
-  --bg: #14161c;
-  --card: #1c1f27;
-  --ink: #f4f5f8;
-  --muted: #c5cad4;
-  --line: rgba(244, 245, 248, 0.08);
-  --field: rgba(244, 245, 248, 0.1);
-  --pill: #f4f5f8;
-  --pill-ink: #17181d;
-  --toggle: rgba(244, 245, 248, 0.12);
-  --toggle-icon: #c5cad4;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background:
+    radial-gradient(720px 320px at 100% -8%, rgba(232, 117, 42, 0.2), transparent 52%),
+    radial-gradient(540px 280px at 0% 100%, rgba(159, 212, 245, 0.14), transparent 48%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%);
+  color: var(--ink);
 }
 
 .status-orb {
@@ -855,21 +848,22 @@ button:focus-visible,
   right: -80px;
   top: -60px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(232, 117, 42, 0.45), transparent 68%);
+  background: radial-gradient(circle, rgba(232, 117, 42, 0.42), transparent 68%);
   animation: pulse-ring 3.2s ease-in-out infinite;
 }
 
-.status-404 .status-orb { background: radial-gradient(circle, rgba(159, 212, 245, 0.4), transparent 68%); }
-.status-500 .status-orb { background: radial-gradient(circle, rgba(243, 226, 122, 0.38), transparent 68%); }
+.status-404 .status-orb { background: radial-gradient(circle, rgba(232, 117, 42, 0.34), transparent 68%); }
+.status-500 .status-orb { background: radial-gradient(circle, rgba(226, 59, 47, 0.28), transparent 68%); }
 
 .status-grid {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(244, 245, 248, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(244, 245, 248, 0.04) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1px);
   background-size: 42px 42px;
   mask-image: radial-gradient(circle at 30% 20%, black, transparent 72%);
+  pointer-events: none;
 }
 
 .status-top,
@@ -887,7 +881,7 @@ button:focus-visible,
 
 .status-body {
   max-width: 1080px;
-  padding: 8vh 1.5rem 3rem;
+  padding: clamp(1.4rem, 5vh, 3.4rem) 1.5rem 3.5rem;
 }
 
 .status-layout {
@@ -902,19 +896,24 @@ button:focus-visible,
   gap: 10px;
   padding: 1.2rem 1.15rem;
   border-radius: 24px;
-  background: rgba(244, 245, 248, 0.06);
-  border: 1px solid rgba(244, 245, 248, 0.08);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
 
 .status-aside a {
-  color: #f4f5f8;
+  color: var(--ink);
   text-decoration: none;
   padding: 0.55rem 0.2rem;
-  border-bottom: 1px solid rgba(244, 245, 248, 0.08);
+  border-bottom: 1px solid var(--line);
+}
+
+.status-aside a:last-child {
+  border-bottom: 0;
 }
 
 .status-aside a:hover {
-  color: #d4f58a;
+  color: var(--accent);
 }
 
 .status-path {
@@ -925,11 +924,12 @@ button:focus-visible,
   margin-top: 1.1rem;
   padding: 0.7rem 0.85rem;
   border-radius: 16px;
-  background: rgba(244, 245, 248, 0.06);
+  background: var(--field);
+  border: 1px solid var(--line);
 }
 
 .status-path span {
-  color: #c5cad4;
+  color: var(--muted);
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -937,8 +937,9 @@ button:focus-visible,
 }
 
 .status-path code {
-  color: #f3e27a;
+  color: var(--accent);
   font-size: 0.92rem;
+  overflow-wrap: anywhere;
 }
 
 .status-path button {
@@ -949,8 +950,8 @@ button:focus-visible,
   border: 0;
   border-radius: 999px;
   padding: 0.4rem 0.75rem;
-  background: rgba(244, 245, 248, 0.1);
-  color: #f4f5f8;
+  background: var(--card);
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -958,6 +959,27 @@ button:focus-visible,
   min-height: calc(100vh - 96px);
   margin: 16px;
   border-radius: 28px;
+  box-shadow: var(--shadow);
+}
+
+.docs-article .status-embedded {
+  min-height: 0;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.docs-article .status-body {
+  padding: 0.2rem 0 0.4rem;
+}
+
+.docs-article .status-body h1 {
+  margin: 10px 0 0;
+  max-width: 16ch;
+  font-size: clamp(1.7rem, 3.2vw, 2.55rem);
+  letter-spacing: -0.05em;
+  line-height: 1.05;
 }
 
 .status-screen .status-actions button {
@@ -972,6 +994,11 @@ button:focus-visible,
   .status-layout {
     grid-template-columns: 1fr;
   }
+
+  .status-embedded {
+    margin: 12px;
+    min-height: calc(100vh - 88px);
+  }
 }
 
 .status-code {
@@ -980,7 +1007,11 @@ button:focus-visible,
   font-size: clamp(5rem, 16vw, 9rem);
   line-height: 0.8;
   letter-spacing: -0.08em;
-  color: #d4f58a;
+  color: var(--accent);
+}
+
+.status-500 .status-code {
+  color: var(--down);
 }
 
 .status-body h1 {
@@ -992,38 +1023,27 @@ button:focus-visible,
   line-height: 1.05;
 }
 
-.status-copy { max-width: 38rem; color: #c5cad4; }
+.status-copy { max-width: 38rem; color: var(--muted); }
 
 .status-screen .brand-lockup,
 .status-screen .brand-lockup strong {
-  color: #f4f5f8;
+  color: var(--ink);
 }
 
 .status-screen .brand-lockup span span,
 .status-screen .kicker {
-  color: #c5cad4;
-}
-
-.status-screen .theme-toggle {
-  background: rgba(244, 245, 248, 0.1);
-}
-
-.status-screen .theme-toggle .theme-icon {
-  color: #c5cad4;
-}
-
-.status-screen .theme-toggle.dark .theme-icon.moon,
-.status-screen .theme-toggle.light .theme-icon.sun {
-  color: #17181d;
+  color: var(--muted);
 }
 
 .status-detail {
   max-width: 38rem;
   overflow: auto;
+  margin: 1rem 0 0;
   padding: 0.8rem 0.9rem;
   border-radius: 14px;
-  background: rgba(244, 245, 248, 0.06);
-  color: #f3e27a;
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--line);
   white-space: pre-wrap;
 }
 
@@ -1857,16 +1877,16 @@ body:has(.docs-shell) .scroll-top {
 }
 
 .status-screen .miss-pulse-slash {
-  background: #d4f58a;
+  background: var(--accent);
 }
 
 .status-screen .miss-pulse-ring {
-  border-color: rgba(212, 245, 138, 0.55);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .status-screen .miss-pulse-core {
-  background: #d4f58a;
-  box-shadow: 0 0 0 6px rgba(212, 245, 138, 0.16);
+  background: var(--accent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .miss-inline {

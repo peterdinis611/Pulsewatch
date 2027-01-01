@@ -21,6 +21,7 @@ import {
 import type { HeaderDraft, Monitor, MonitorDetail, MonitorStatus, MonitorType, PageInfo, User } from "./types";
 import { Button, Checkbox, Field, Gauge, Select, StatusPill, TextInput, ui } from "./ui";
 import { EmptyState, ErrorState, LoadingBlock, Pager } from "./feedback";
+import { NotFoundPage } from "./ErrorPages";
 import { copyText, errorMessage, notify } from "./toast";
 import { UI_REFETCH_MS } from "./poll";
 
@@ -324,7 +325,14 @@ export function MonitorDetailPage() {
     return <ErrorState message={monitor.error.message} onRetry={() => void monitor.refetch()} />;
   }
   if (!data) {
-    return <EmptyState title="Monitor sa nenašiel" copy="Tento monitor neexistuje alebo bol zmazaný." />;
+    return (
+      <NotFoundPage
+        embedded
+        kicker="Monitor"
+        title="Tento monitor tu nie je."
+        copy="Tento monitor neexistuje alebo bol zmazaný."
+      />
+    );
   }
   const points = data.latencySeries.filter((point) => point.latencyMs !== null);
   const max = Math.max(1, ...points.map((point) => point.latencyMs ?? 0));
@@ -771,6 +779,22 @@ export function MonitorFormPage() {
   if (me.data?.role !== "ADMIN") {
     return <Navigate to="/app/monitors" replace />;
   }
+  if (id && existing.isLoading) {
+    return <LoadingBlock label="Načítavam monitor" variant="detail" />;
+  }
+  if (id && existing.error) {
+    return <ErrorState message={existing.error.message} onRetry={() => void existing.refetch()} />;
+  }
+  if (id && !existing.data) {
+    return (
+      <NotFoundPage
+        embedded
+        kicker="Monitor"
+        title="Tento monitor tu nie je."
+        copy="Tento monitor neexistuje alebo bol zmazaný."
+      />
+    );
+  }
 
   const payload = {
     name,
@@ -894,6 +918,7 @@ export function MonitorFormPage() {
                       <option>PUT</option>
                       <option>PATCH</option>
                       <option>DELETE</option>
+                      <option>QUERY</option>
                     </Select>
                   </Field>
                   <Field label="Očakávaný status">

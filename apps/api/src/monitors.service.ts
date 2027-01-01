@@ -23,7 +23,7 @@ export interface CreateMonitorInput {
   target?: string | null;
   intervalSeconds?: number;
   timeoutMs?: number;
-  httpMethod?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
+  httpMethod?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "QUERY";
   headers?: HeaderInput[] | null;
   expectedStatus?: number | null;
   searchText?: string | null;
