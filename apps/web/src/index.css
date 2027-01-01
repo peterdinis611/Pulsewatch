@@ -3688,6 +3688,10 @@ a.ops-card {
 
 .monitor-tags { margin: 8px 0 4px; }
 
+.incident-timeline-card {
+  margin-top: 16px;
+}
+
 .incident-timeline {
   list-style: none;
   margin: 16px 0 0;

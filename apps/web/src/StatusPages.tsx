@@ -401,7 +401,8 @@ export function IncidentDetailPage() {
             {incident.durationMs ? `${Math.round(incident.durationMs / 60000)} min` : "Výpadok ešte beží"}
           </p>
         </article>
-        <article className={`${stylex.props(ui.card).className ?? ""} span-2`} {...stylex.props(ui.card)}>
+      </div>
+      <article {...stylex.props(ui.card)} className="incident-timeline-card">
           <p className="kicker">Časová os</p>
           <ol className="incident-timeline">
             {(incident.timeline ?? []).map((item) => (
@@ -440,8 +441,7 @@ export function IncidentDetailPage() {
                   : "ešte beží"}
             </dd>
           </dl>
-        </article>
-      </div>
+      </article>
       <form
         className="incident-note-form"
         onSubmit={async (event) => {

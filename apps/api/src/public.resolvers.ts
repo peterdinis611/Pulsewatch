@@ -24,7 +24,7 @@ import { hashToken, randomToken } from "./crypto";
 import { consumeRateLimit } from "./rate-limit";
 import { actorFromMetadata, auditSummary, writeAudit } from "./audit";
 import { clientAgent, clientIp, normalizeDisplayName, normalizeEmail, registrationOpen } from "./security";
-import { activeMaintenance, parseHm } from "./ops-policy";
+import { parseHm } from "./ops-policy";
 
 @Resolver("Monitor")
 export class PublicResolvers {
