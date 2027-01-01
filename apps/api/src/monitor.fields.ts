@@ -4,6 +4,7 @@ import type { Monitor } from "@pulsewatch/db";
 import { decryptSecret } from "./crypto";
 import { PrismaService } from "./prisma.service";
 import { windowStart, type AvailabilityWindow } from "./window";
+import { daysUntil } from "./ssl";
 
 @Resolver("Monitor")
 export class MonitorFieldsResolver {
@@ -104,7 +105,7 @@ export class MonitorFieldsResolver {
   }
 
   @ResolveField("sslObservation")
-  sslObservation(@Parent() monitor: Monitor): Promise<{
+  async sslObservation(@Parent() monitor: Monitor): Promise<{
     id: string;
     monitorId: string;
     fingerprint: string;
@@ -113,10 +114,14 @@ export class MonitorFieldsResolver {
     expiryNotifiedAt: Date | null;
     observedAt: Date;
   } | null> {
-    return this.prisma.client.sslObservation.findFirst({
+    const observation = await this.prisma.client.sslObservation.findFirst({
       where: { monitorId: monitor.id },
       orderBy: { observedAt: "desc" },
     });
+    if (!observation) {
+      return null;
+    }
+    return { ...observation, daysRemaining: daysUntil(observation.notAfter) };
   }
 
   @ResolveField("notifications")

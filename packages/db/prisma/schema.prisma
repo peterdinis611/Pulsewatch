@@ -100,6 +100,10 @@ model Workspace {
   quietHoursStart     String   @default("22:00")
   quietHoursEnd       String   @default("07:00")
   publicStatusEnabled Boolean  @default(true)
+  publicHeadline      String   @default("")
+  publicMessage       String   @default("")
+  publicLogo          Bytes?
+  publicLogoMime      String?
   updatedAt           DateTime @updatedAt
 }
 

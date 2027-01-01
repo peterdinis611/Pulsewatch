@@ -93,6 +93,9 @@ type Workspace {
   quietHoursStart: String!
   quietHoursEnd: String!
   publicStatusEnabled: Boolean!
+  publicHeadline: String!
+  publicMessage: String!
+  hasPublicLogo: Boolean!
 }
 
 type PublicMonitor {
@@ -104,9 +107,44 @@ type PublicMonitor {
 
 type PublicStatus {
   companyName: String!
+  headline: String!
+  message: String!
+  logoUrl: String
   updatedAt: DateTime!
   overall: MonitorStatus!
   monitors: [PublicMonitor!]!
+}
+
+type SslCertificate {
+  monitorId: ID!
+  monitorName: String!
+  target: String!
+  status: MonitorStatus!
+  fingerprint: String!
+  notAfter: DateTime!
+  daysRemaining: Int!
+  observedAt: DateTime!
+}
+
+type SlaMonitor {
+  monitorId: ID!
+  monitorName: String!
+  type: MonitorType!
+  checksTotal: Int!
+  checksFailed: Int!
+  availabilityRatio: Float!
+  latencyP50Ms: Int
+  latencyP95Ms: Int
+}
+
+type SlaReport {
+  windowDays: Int!
+  from: DateTime!
+  to: DateTime!
+  checksTotal: Int!
+  checksFailed: Int!
+  availabilityRatio: Float!
+  monitors: [SlaMonitor!]!
 }
 
 type MaintenanceWindow {
@@ -472,6 +510,8 @@ type Query {
   maintenanceWindows: [MaintenanceWindow!]!
   monitorGroups: [String!]!
   monitorTags: [String!]!
+  sslCertificates: [SslCertificate!]!
+  slaReport(days: Int = 30): SlaReport!
 }
 
 type Mutation {
@@ -500,6 +540,7 @@ type Mutation {
   revokeSession(id: ID!): Boolean!
   revokeOtherSessions: Boolean!
   updateWorkspace(companyName: String!): Workspace!
+  updatePublicPage(headline: String, message: String): Workspace!
   updateAlertPolicy(
     quietHoursEnabled: Boolean
     quietHoursStart: String

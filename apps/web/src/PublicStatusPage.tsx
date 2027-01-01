@@ -11,6 +11,9 @@ import { UI_REFETCH_MS } from "./poll";
 
 interface PublicStatus {
   companyName: string;
+  headline: string;
+  message: string;
+  logoUrl: string | null;
   updatedAt: string;
   overall: MonitorStatus;
   monitors: Array<{
@@ -44,9 +47,13 @@ export function PublicStatusPage() {
     <div className="public-board">
       <header className="public-board-head">
         <Link to="/" className="brand-lockup">
-          <span className="brand-mark">P</span>
+          {query.data?.logoUrl ? (
+            <img className="public-logo" src={query.data.logoUrl} alt="" />
+          ) : (
+            <span className="brand-mark">P</span>
+          )}
           <span>
-            <strong>Pulsewatch</strong>
+            <strong>{query.data?.companyName || "Pulsewatch"}</strong>
             <span>Verejný stav</span>
           </span>
         </Link>
@@ -61,10 +68,14 @@ export function PublicStatusPage() {
         <>
           <section className={`public-hero public-${query.data.overall.toLowerCase()}`}>
             <p className="kicker">{query.data.companyName}</p>
-            <h1 {...stylex.props(ui.h1)}>{OVERALL[query.data.overall]}</h1>
+            <h1 {...stylex.props(ui.h1)}>{query.data.headline || OVERALL[query.data.overall]}</h1>
             <p {...stylex.props(ui.muted)}>
-              Obnovené {new Date(query.data.updatedAt).toLocaleString("sk-SK")} · bez prihlásenia, len názov a stav
+              {query.data.message ||
+                `Obnovené ${new Date(query.data.updatedAt).toLocaleString("sk-SK")} · bez prihlásenia, len názov a stav`}
             </p>
+            {query.data.headline ? (
+              <p className="public-overall-line">{OVERALL[query.data.overall]}</p>
+            ) : null}
           </section>
           <div className="public-grid">
             {query.data.monitors.map((monitor) => (

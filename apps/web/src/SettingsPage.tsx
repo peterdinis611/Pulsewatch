@@ -3,7 +3,7 @@ import { LogOut, Moon, PanelLeftClose, PanelLeftOpen, Shield, Sun } from "pulsoi
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import * as stylex from "@stylexjs/stylex";
-import { gql, setCsrfToken } from "./api";
+import { getCsrfToken, gql, setCsrfToken } from "./api";
 import { EmptyState, ErrorState, LoadingBlock } from "./feedback";
 import { profileInitials, profileLabel } from "./Profile";
 import {
@@ -16,13 +16,14 @@ import {
   REVOKE_SESSION,
   UPDATE_ALERT_POLICY,
   UPDATE_PROFILE,
+  UPDATE_PUBLIC_PAGE,
   UPDATE_WORKSPACE,
   WORKSPACE_QUERY,
 } from "./queries";
 import { useTheme } from "./theme";
 import { copyText, errorMessage, notify } from "./toast";
 import type { AuditLogEntry, SessionInfo, User, Workspace } from "./types";
-import { Button, Checkbox, Field, TextInput, ui } from "./ui";
+import { Button, Checkbox, Field, TextArea, TextInput, ui } from "./ui";
 
 function formatWhen(value: string | null | undefined): string {
   if (!value) {
@@ -83,6 +84,11 @@ export function SettingsPage({ user }: { user: User }) {
   const [quietHoursEnd, setQuietHoursEnd] = useState("07:00");
   const [publicStatusEnabled, setPublicStatusEnabled] = useState(true);
   const [alertsReady, setAlertsReady] = useState(false);
+  const [publicHeadline, setPublicHeadline] = useState("");
+  const [publicMessage, setPublicMessage] = useState("");
+  const [publicReady, setPublicReady] = useState(false);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoStamp, setLogoStamp] = useState(() => Date.now());
   const [displayName, setDisplayName] = useState("");
   const [nameReady, setNameReady] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -102,7 +108,12 @@ export function SettingsPage({ user }: { user: User }) {
       setPublicStatusEnabled(workspace.data.publicStatusEnabled);
       setAlertsReady(true);
     }
-  }, [alertsReady, companyReady, workspace.data]);
+    if (workspace.data && !publicReady) {
+      setPublicHeadline(workspace.data.publicHeadline);
+      setPublicMessage(workspace.data.publicMessage);
+      setPublicReady(true);
+    }
+  }, [alertsReady, companyReady, publicReady, workspace.data]);
 
   useEffect(() => {
     if (me.data && !nameReady) {
@@ -146,6 +157,17 @@ export function SettingsPage({ user }: { user: User }) {
       notify.success("Prevádzkové pravidlá sú uložené");
     },
     onError: (error) => notify.error("Pravidlá sa nepodarilo uložiť", errorMessage(error, "Skús to znova.")),
+  });
+
+  const savePublicPage = useMutation({
+    mutationFn: async () => gql(UPDATE_PUBLIC_PAGE, { headline: publicHeadline, message: publicMessage }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["workspace"] });
+      await client.invalidateQueries({ queryKey: ["public-status"] });
+      await client.invalidateQueries({ queryKey: ["my-activity"] });
+      notify.success("Verejná stránka je uložená");
+    },
+    onError: (error) => notify.error("Status stránku sa nepodarilo uložiť", errorMessage(error, "Skús to znova.")),
   });
 
   const savePassword = useMutation({
@@ -233,6 +255,61 @@ export function SettingsPage({ user }: { user: User }) {
     setSideCollapsed(collapsed);
     window.localStorage.setItem("pw_side", collapsed ? "collapsed" : "open");
     window.dispatchEvent(new Event("pw-side"));
+  }
+
+  async function uploadLogo(file: File) {
+    if (profile.role !== "ADMIN") {
+      return;
+    }
+    setLogoBusy(true);
+    try {
+      const csrf = getCsrfToken();
+      const response = await fetch("/workspace/logo", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": file.type || "application/octet-stream",
+          ...(csrf ? { "x-csrf-token": csrf } : {}),
+        },
+        body: file,
+      });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Logo sa nepodarilo nahrať.");
+      }
+      setLogoStamp(Date.now());
+      await client.invalidateQueries({ queryKey: ["workspace"] });
+      await client.invalidateQueries({ queryKey: ["public-status"] });
+      notify.success("Logo je nahraté");
+    } catch (error) {
+      notify.error("Logo sa nepodarilo nahrať", errorMessage(error, "Použi PNG, JPEG alebo WebP do 256 kB."));
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
+  async function removeLogo() {
+    setLogoBusy(true);
+    try {
+      const csrf = getCsrfToken();
+      const response = await fetch("/workspace/logo", {
+        method: "DELETE",
+        credentials: "include",
+        headers: csrf ? { "x-csrf-token": csrf } : {},
+      });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Logo sa nepodarilo zmazať.");
+      }
+      setLogoStamp(Date.now());
+      await client.invalidateQueries({ queryKey: ["workspace"] });
+      await client.invalidateQueries({ queryKey: ["public-status"] });
+      notify.success("Logo je zmazané");
+    } catch (error) {
+      notify.error("Logo sa nepodarilo zmazať", errorMessage(error, "Skús to znova."));
+    } finally {
+      setLogoBusy(false);
+    }
   }
 
   async function logout() {
@@ -389,6 +466,78 @@ export function SettingsPage({ user }: { user: User }) {
           {profile.role === "ADMIN" ? (
             <Button type="submit" busy={saveAlerts.isPending}>
               Uložiť pravidlá
+            </Button>
+          ) : null}
+        </form>
+
+        <form
+          className="settings-card settings-span"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            if (profile.role === "ADMIN") {
+              savePublicPage.mutate();
+            }
+          }}
+        >
+          <p className="kicker">Verejná stránka</p>
+          <h2>Text a logo</h2>
+          <p {...stylex.props(ui.muted)}>
+            Keď badge visí na firemnom webe, status stránka môže mať vlastný nadpis, vetu a logo.
+          </p>
+          <div className="public-brand-edit">
+            <div className="public-logo-preview">
+              {workspace.data?.hasPublicLogo ? (
+                <img src={`/public/logo?v=${logoStamp}`} alt="Logo status stránky" />
+              ) : (
+                <span>Bez loga</span>
+              )}
+            </div>
+            <div className="public-logo-actions">
+              <label className="logo-picker">
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={profile.role !== "ADMIN" || logoBusy}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) {
+                      void uploadLogo(file);
+                    }
+                  }}
+                />
+                <span>{logoBusy ? "Nahrávam…" : "Nahrať logo"}</span>
+              </label>
+              {workspace.data?.hasPublicLogo && profile.role === "ADMIN" ? (
+                <Button type="button" tone="ghost" busy={logoBusy} onClick={() => void removeLogo()}>
+                  Zmazať logo
+                </Button>
+              ) : null}
+              <small>PNG, JPEG alebo WebP, najviac 256 kB.</small>
+            </div>
+          </div>
+          <Field label="Nadpis">
+            <TextInput
+              value={publicHeadline}
+              onChange={(event) => setPublicHeadline(event.target.value)}
+              maxLength={80}
+              disabled={profile.role !== "ADMIN"}
+              placeholder="Napríklad Stav služieb Pulsewatch tímu"
+            />
+          </Field>
+          <Field label="Správa pod nadpisom">
+            <TextArea
+              value={publicMessage}
+              onChange={(event) => setPublicMessage(event.target.value)}
+              maxLength={400}
+              rows={3}
+              disabled={profile.role !== "ADMIN"}
+              placeholder="Krátka veta pre zákazníkov, keď otvoria verejný stav."
+            />
+          </Field>
+          {profile.role === "ADMIN" ? (
+            <Button type="submit" busy={savePublicPage.isPending}>
+              Uložiť status stránku
             </Button>
           ) : null}
         </form>

@@ -83,6 +83,10 @@ export function auditSummary(action: string, metadataJson: string | null): strin
       return "Ukončil ostatné relácie";
     case "workspace.update":
       return `Zmenil názov firmy na ${name ?? ""}`.trim();
+    case "workspace.public":
+      return "Upravil text verejnej status stránky";
+    case "workspace.logo":
+      return metadata["removed"] === true ? "Zmazal logo status stránky" : "Nahral logo status stránky";
     default:
       return action;
   }

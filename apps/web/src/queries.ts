@@ -16,7 +16,16 @@ export const MY_ACTIVITY_QUERY = `
 
 export const WORKSPACE_QUERY = `
   query Workspace {
-    workspace { companyName quietHoursEnabled quietHoursStart quietHoursEnd publicStatusEnabled }
+    workspace {
+      companyName
+      quietHoursEnabled
+      quietHoursStart
+      quietHoursEnd
+      publicStatusEnabled
+      publicHeadline
+      publicMessage
+      hasPublicLogo
+    }
   }
 `;
 
@@ -24,6 +33,9 @@ export const PUBLIC_STATUS_QUERY = `
   query PublicStatus {
     publicStatus {
       companyName
+      headline
+      message
+      logoUrl
       updatedAt
       overall
       monitors { name status lastCheckedAt maintenance }
@@ -63,6 +75,9 @@ export const UPDATE_ALERT_POLICY = `
       quietHoursStart
       quietHoursEnd
       publicStatusEnabled
+      publicHeadline
+      publicMessage
+      hasPublicLogo
     }
   }
 `;
@@ -287,6 +302,54 @@ export const CHANGE_PASSWORD = `
 export const UPDATE_WORKSPACE = `
   mutation UpdateWorkspace($companyName: String!) {
     updateWorkspace(companyName: $companyName) { companyName }
+  }
+`;
+
+export const UPDATE_PUBLIC_PAGE = `
+  mutation UpdatePublicPage($headline: String, $message: String) {
+    updatePublicPage(headline: $headline, message: $message) {
+      publicHeadline
+      publicMessage
+      hasPublicLogo
+    }
+  }
+`;
+
+export const SSL_CERTIFICATES_QUERY = `
+  query SslCertificates {
+    sslCertificates {
+      monitorId
+      monitorName
+      target
+      status
+      fingerprint
+      notAfter
+      daysRemaining
+      observedAt
+    }
+  }
+`;
+
+export const SLA_REPORT_QUERY = `
+  query SlaReport($days: Int) {
+    slaReport(days: $days) {
+      windowDays
+      from
+      to
+      checksTotal
+      checksFailed
+      availabilityRatio
+      monitors {
+        monitorId
+        monitorName
+        type
+        checksTotal
+        checksFailed
+        availabilityRatio
+        latencyP50Ms
+        latencyP95Ms
+      }
+    }
   }
 `;
 

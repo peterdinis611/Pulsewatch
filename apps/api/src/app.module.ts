@@ -16,9 +16,11 @@ import { PrismaService } from "./prisma.service";
 import { PublicResolvers, publicScalarResolvers } from "./public.resolvers";
 import { PubSub } from "./pubsub";
 import { OutboxService } from "./outbox.service";
+import { RetentionService } from "./retention.service";
 import { RuntimeService } from "./runtime.service";
 import { SchedulerService } from "./scheduler.service";
 import { WorkerFieldsResolver } from "./worker.fields";
+import { WorkspaceFieldsResolver } from "./workspace.fields";
 
 interface GraphqlHttpContext {
   req?: Request;
@@ -81,8 +83,10 @@ interface GraphqlHttpContext {
     MonitorsService,
     SchedulerService,
     OutboxService,
+    RetentionService,
     RuntimeService,
     PublicResolvers,
+    WorkspaceFieldsResolver,
     MonitorFieldsResolver,
     IncidentFieldsResolver,
     NotificationFieldsResolver,

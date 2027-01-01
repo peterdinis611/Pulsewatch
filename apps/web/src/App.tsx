@@ -57,10 +57,11 @@ import {
   OVERVIEW_QUERY,
   REGISTER_MUTATION,
   REGISTRATION_QUERY,
+  SLA_REPORT_QUERY,
   WORKERS_QUERY,
   WORKSPACE_QUERY,
 } from "./queries";
-import type { IncidentRecord, Monitor, NotificationItem, OverviewStats, PageInfo, User, WorkerNode, Workspace } from "./types";
+import type { IncidentRecord, Monitor, NotificationItem, OverviewStats, PageInfo, SlaReport, User, WorkerNode, Workspace } from "./types";
 import { ThemeToggle } from "./theme";
 import { Button, Field, StatusPill, TextInput, ui } from "./ui";
 import { UI_REFETCH_MS } from "./poll";
@@ -92,6 +93,7 @@ const AuditPage = lazyPage(async () => ({ default: (await import("./TeamPages"))
 const SettingsPage = lazyPage(async () => ({ default: (await import("./SettingsPage")).SettingsPage }));
 const MaintenancePage = lazyPage(async () => ({ default: (await import("./MaintenancePage")).MaintenancePage }));
 const PublicStatusPage = lazyPage(async () => ({ default: (await import("./PublicStatusPage")).PublicStatusPage }));
+const SslPage = lazyPage(async () => ({ default: (await import("./SslPage")).SslPage }));
 const WorkersPage = lazyPage(async () => ({ default: (await import("./WorkerPages")).WorkersPage }));
 const WorkerDetailPage = lazyPage(async () => ({ default: (await import("./WorkerPages")).WorkerDetailPage }));
 
@@ -172,6 +174,7 @@ export function App() {
         <Route path="incidents" element={<IncidentsPage />} />
         <Route path="incidents/:id" element={<IncidentDetailPage />} />
         <Route path="maintenance" element={<MaintenancePage />} />
+        <Route path="ssl" element={<SslPage />} />
         <Route path="emails" element={<EmailsPage />} />
         <Route path="emails/:id" element={<EmailDetailPage />} />
         <Route path="team" element={<TeamPage />} />
@@ -1093,7 +1096,9 @@ function Shell({ user }: { user: User }) {
               ? "Audit"
               : location.pathname.startsWith("/app/maintenance")
                 ? "Údržba"
-                : location.pathname.startsWith("/app/settings")
+                : location.pathname.startsWith("/app/ssl")
+                  ? "SSL"
+                  : location.pathname.startsWith("/app/settings")
                 ? "Nastavenia"
                 : location.pathname === "/app" || location.pathname === "/app/"
                   ? "Prehľad"
@@ -1328,6 +1333,10 @@ function Shell({ user }: { user: User }) {
           <Clock3 size={18} />
           <span className="side-text">Údržba</span>
         </NavLink>
+        <NavLink to="/app/ssl" data-tip="SSL certifikáty" aria-label="SSL certifikáty">
+          <ShieldCheck size={18} />
+          <span className="side-text">SSL</span>
+        </NavLink>
         <NavLink to="/app/emails" data-tip="E-maily  4" aria-label="E-maily">
           <Mail size={18} />
           <span className="side-text">E-maily</span>
@@ -1472,6 +1481,11 @@ function OverviewPage() {
     queryFn: async () => (await gql<{ workers: WorkerNode[] }>(WORKERS_QUERY)).workers,
     refetchInterval: UI_REFETCH_MS,
   });
+  const sla = useQuery({
+    queryKey: ["sla", 30],
+    queryFn: async () => (await gql<{ slaReport: SlaReport }>(SLA_REPORT_QUERY, { days: 30 })).slaReport,
+    refetchInterval: UI_REFETCH_MS,
+  });
   const incidents = useQuery({
     queryKey: ["incidents", { overview: true }],
     queryFn: async () =>
@@ -1511,7 +1525,13 @@ function OverviewPage() {
   const down = list.filter((item) => item.status === "DOWN");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = list.find((item) => item.id === selectedId) ?? down[0] ?? list[0] ?? null;
-  const availability = list.length === 0 ? 0 : Math.round((healthy / list.length) * 1000) / 10;
+  const availability =
+    sla.data == null ? (list.length === 0 ? 0 : Math.round((healthy / list.length) * 1000) / 10) : Math.round(sla.data.availabilityRatio * 1000) / 10;
+  const worstSla = (sla.data?.monitors ?? [])
+    .filter((item) => item.checksTotal > 0)
+    .slice()
+    .sort((left, right) => left.availabilityRatio - right.availabilityRatio)
+    .slice(0, 3);
 
   if (overview.isLoading || monitors.isLoading) {
     return <LoadingBlock label="Načítavam prehľad" />;
@@ -1593,7 +1613,7 @@ function OverviewPage() {
           </div>
           <div className="dash-foot">
             <article>
-              <span>Dostupnosť</span>
+              <span>SLA 30 dní</span>
               <strong>{availability}%</strong>
             </article>
             <article>
@@ -1606,6 +1626,34 @@ function OverviewPage() {
                 {liveWorkers}/{(workers.data ?? []).length}
               </strong>
             </article>
+          </div>
+          <div className="sla-strip">
+            <div>
+              <p className="kicker">Mesačná dostupnosť</p>
+              <p {...stylex.props(ui.muted)}>
+                {sla.data
+                  ? `${sla.data.checksTotal} kontrol, ${sla.data.checksFailed} zlyhaní za posledných ${sla.data.windowDays} dní.`
+                  : "SLA sa počíta z aplikovaných kontrol."}
+              </p>
+              {worstSla.length > 0 ? (
+                <ul className="sla-worst">
+                  {worstSla.map((item) => (
+                    <li key={item.monitorId}>
+                      <Link to={`/app/monitors/${item.monitorId}`}>{item.monitorName}</Link>
+                      <strong>{Math.round(item.availabilityRatio * 1000) / 10}%</strong>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+            <Button
+              tone="ghost"
+              onClick={() => {
+                window.location.href = "/export/sla.csv?days=30";
+              }}
+            >
+              Export SLA CSV
+            </Button>
           </div>
         </section>
         <aside className="dash-rail">

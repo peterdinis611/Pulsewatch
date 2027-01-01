@@ -107,6 +107,7 @@ export default defineConfig(async () => {
         "/heartbeat": apiProxy,
         "/export": apiProxy,
         "/public": apiProxy,
+        "/workspace": apiProxy,
       },
     },
     preview: {
@@ -117,6 +118,7 @@ export default defineConfig(async () => {
         "/heartbeat": apiProxy,
         "/export": apiProxy,
         "/public": apiProxy,
+        "/workspace": apiProxy,
       },
     },
   };

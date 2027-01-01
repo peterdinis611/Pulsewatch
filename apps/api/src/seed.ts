@@ -262,18 +262,37 @@ async function seedDemoDetails(prisma: PrismaService, adminEmail: string): Promi
       },
     });
   }
-  const existingSsl = await prisma.client.monitor.findFirst({
-    where: { deletedAt: null, type: "SSL" },
+  await seedSslMonitor(prisma, adminEmail, {
+    name: "TLS certifikát",
+    target: "https://example.com",
+    daysRemaining: 18,
+    fingerprint: "SHA256:8f2c1a9d4e7b0c3a6d5e8f1b2c4a7d9e0f3b6c8a1d4e7f0b3c6a9d2e5f8a1b4",
   });
-  if (existingSsl) {
+  await seedSslMonitor(prisma, adminEmail, {
+    name: "CDN certifikát",
+    target: "https://cdn.example.com",
+    daysRemaining: 7,
+    fingerprint: "SHA256:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+  });
+}
+
+async function seedSslMonitor(
+  prisma: PrismaService,
+  adminEmail: string,
+  demo: { name: string; target: string; daysRemaining: number; fingerprint: string },
+): Promise<void> {
+  const existing = await prisma.client.monitor.findFirst({
+    where: { deletedAt: null, name: demo.name, type: "SSL" },
+  });
+  if (existing) {
     return;
   }
-  const notAfter = new Date(Date.now() + 18 * 24 * 60 * 60 * 1000);
+  const notAfter = new Date(Date.now() + demo.daysRemaining * 24 * 60 * 60 * 1000);
   const sslMonitor = await prisma.client.monitor.create({
     data: {
-      name: "TLS certifikát",
+      name: demo.name,
       type: "SSL",
-      target: "https://example.com",
+      target: demo.target,
       status: "UP",
       lastCheckedAt: new Date(),
       lastLatencyMs: 64,
@@ -283,9 +302,9 @@ async function seedDemoDetails(prisma: PrismaService, adminEmail: string): Promi
       recipients: { create: [{ email: adminEmail }] },
       sslObservations: {
         create: {
-          fingerprint: "SHA256:8f2c1a9d4e7b0c3a6d5e8f1b2c4a7d9e0f3b6c8a1d4e7f0b3c6a9d2e5f8a1b4",
+          fingerprint: demo.fingerprint,
           notAfter,
-          daysRemaining: 18,
+          daysRemaining: demo.daysRemaining,
         },
       },
     },
@@ -297,8 +316,8 @@ async function seedDemoDetails(prisma: PrismaService, adminEmail: string): Promi
       sequence: 1,
       success: true,
       latencyMs: 64,
-      sslDaysRemaining: 18,
-      sslFingerprint: "SHA256:8f2c1a9d4e7b0c3a6d5e8f1b2c4a7d9e0f3b6c8a1d4e7f0b3c6a9d2e5f8a1b4",
+      sslDaysRemaining: demo.daysRemaining,
+      sslFingerprint: demo.fingerprint,
       checkedAt: new Date(),
       applied: true,
     },

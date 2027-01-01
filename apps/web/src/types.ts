@@ -29,6 +29,41 @@ export interface Workspace {
   quietHoursStart: string;
   quietHoursEnd: string;
   publicStatusEnabled: boolean;
+  publicHeadline: string;
+  publicMessage: string;
+  hasPublicLogo: boolean;
+}
+
+export interface SslCertificate {
+  monitorId: string;
+  monitorName: string;
+  target: string;
+  status: MonitorStatus;
+  fingerprint: string;
+  notAfter: string;
+  daysRemaining: number;
+  observedAt: string;
+}
+
+export interface SlaMonitor {
+  monitorId: string;
+  monitorName: string;
+  type: MonitorType;
+  checksTotal: number;
+  checksFailed: number;
+  availabilityRatio: number;
+  latencyP50Ms: number | null;
+  latencyP95Ms: number | null;
+}
+
+export interface SlaReport {
+  windowDays: number;
+  from: string;
+  to: string;
+  checksTotal: number;
+  checksFailed: number;
+  availabilityRatio: number;
+  monitors: SlaMonitor[];
 }
 
 export interface Monitor {

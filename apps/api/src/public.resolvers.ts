@@ -7,6 +7,8 @@ import { dateTimeScalar, jsonScalar } from "./scalars";
 import { MonitorsService, type CreateMonitorInput, type UpdateMonitorInput } from "./monitors.service";
 import { SchedulerService } from "./scheduler.service";
 import { loadPublicStatus } from "./public-status";
+import { loadSlaReport } from "./sla";
+import { daysUntil } from "./ssl";
 import { SERVICE_TOKEN_HEADER } from "@pulsewatch/shared";
 import { randomUUID } from "node:crypto";
 import {
@@ -233,6 +235,55 @@ export class PublicResolvers {
       orderBy: { name: "asc" },
     });
     return rows.map((row) => row.name);
+  }
+
+  @Query("sslCertificates")
+  async sslCertificates(@Context() ctx: GqlContext) {
+    requireUser(ctx);
+    const monitors = await this.prisma.client.monitor.findMany({
+      where: { deletedAt: null, type: "SSL" },
+      select: { id: true, name: true, target: true, status: true },
+    });
+    if (monitors.length === 0) {
+      return [];
+    }
+    const observations = await this.prisma.client.sslObservation.findMany({
+      where: { monitorId: { in: monitors.map((monitor) => monitor.id) } },
+      orderBy: { observedAt: "desc" },
+    });
+    const latest = new Map<string, (typeof observations)[number]>();
+    for (const observation of observations) {
+      if (!latest.has(observation.monitorId)) {
+        latest.set(observation.monitorId, observation);
+      }
+    }
+    const now = new Date();
+    return monitors
+      .flatMap((monitor) => {
+        const observation = latest.get(monitor.id);
+        if (!observation) {
+          return [];
+        }
+        return [
+          {
+            monitorId: monitor.id,
+            monitorName: monitor.name,
+            target: monitor.target,
+            status: monitor.status,
+            fingerprint: observation.fingerprint,
+            notAfter: observation.notAfter,
+            daysRemaining: daysUntil(observation.notAfter, now),
+            observedAt: observation.observedAt,
+          },
+        ];
+      })
+      .sort((left, right) => left.daysRemaining - right.daysRemaining || left.monitorName.localeCompare(right.monitorName, "sk"));
+  }
+
+  @Query("slaReport")
+  async slaReport(@Context() ctx: GqlContext, @Args("days") days?: number) {
+    requireUser(ctx);
+    return loadSlaReport(this.prisma, days);
   }
 
   @Query("notifications")
@@ -548,6 +599,33 @@ export class PublicResolvers {
       create: { id: "default", companyName: name },
     });
     await writeAudit(this.prisma, actor, "workspace.update", "workspace", "default", { companyName: name });
+    return workspace;
+  }
+
+  @Mutation("updatePublicPage")
+  async updatePublicPage(
+    @Context() ctx: GqlContext,
+    @Args("headline") headline?: string,
+    @Args("message") message?: string,
+  ) {
+    const actor = requireAdmin(ctx);
+    requireCsrf(ctx);
+    const current = await this.ensureWorkspace();
+    const nextHeadline = headline === undefined ? current.publicHeadline : normalizePublicText(headline, 80);
+    const nextMessage = message === undefined ? current.publicMessage : normalizePublicText(message, 400);
+    if (headline !== undefined && headline.trim().length > 80) {
+      throw graphqlError("BAD_USER_INPUT", "Nadpis status stránky môže mať najviac 80 znakov.");
+    }
+    if (message !== undefined && message.trim().length > 400) {
+      throw graphqlError("BAD_USER_INPUT", "Text status stránky môže mať najviac 400 znakov.");
+    }
+    const workspace = await this.prisma.client.workspace.update({
+      where: { id: "default" },
+      data: { publicHeadline: nextHeadline, publicMessage: nextMessage },
+    });
+    await writeAudit(this.prisma, actor, "workspace.public", "workspace", "default", {
+      headline: workspace.publicHeadline,
+    });
     return workspace;
   }
 
@@ -1128,6 +1206,10 @@ async function dummyPasswordCheck(password: string): Promise<boolean> {
     return false;
   }
   return false;
+}
+
+function normalizePublicText(value: string, max: number): string {
+  return value.normalize("NFKC").replace(/\r\n/g, "\n").trim().slice(0, max);
 }
 
 function assertPassword(password: string): void {

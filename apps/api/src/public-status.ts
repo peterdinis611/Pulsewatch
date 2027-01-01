@@ -4,6 +4,9 @@ import type { PrismaService } from "./prisma.service";
 
 export interface PublicStatusPayload {
   companyName: string;
+  headline: string;
+  message: string;
+  logoUrl: string | null;
   updatedAt: Date;
   overall: MonitorStatus;
   monitors: Array<{
@@ -32,8 +35,12 @@ export async function loadPublicStatus(prisma: PrismaService): Promise<PublicSta
       maintenance: await activeMaintenance(prisma, monitor.id, now),
     })),
   );
+  const companyName = workspace.companyName || "Pulsewatch";
   return {
-    companyName: workspace.companyName || "Pulsewatch",
+    companyName,
+    headline: workspace.publicHeadline.trim(),
+    message: workspace.publicMessage.trim(),
+    logoUrl: workspace.publicLogo && workspace.publicLogo.length > 0 ? "/public/logo" : null,
     updatedAt: now,
     overall: overallStatus(rows.map((row) => (row.maintenance ? "PAUSED" : row.status))),
     monitors: rows,
